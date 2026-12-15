@@ -30,3 +30,12 @@ Todo sale de una sola posición de scroll: cada sección tiene una altura fija (
 
 ## Rendimiento
 DPR limitado (2 en celular, 1.75 en escritorio), sin MSAA en celular, sin bloom en render por software. La escena se pausa con la pestaña oculta. Con "reducir movimiento" no hay pulsos ni intro animada. Sin WebGL se muestra la marca y las imágenes como HTML.
+
+## Sonido
+Además de la música (lo que suena en Spotify, sincronizado), hay efectos sintetizados con Web Audio, sin archivos: el emblema al entrar, las lámparas del garage, el comando que se escribe solo, el monitor que se abre y el paso por su vidrio, una captura de Skell que se acerca o regresa, y un tick muy leve al pasar por los links. Solo suenan si el visitante eligió "sound on"; el botón de la barra y la tecla M silencian todo.
+
+## Portadas de música
+La pared LED muestra la canción que suena ahora (Discord) y las últimas de stats.fm, con su portada real. stats.fm mezcla carátulas de Spotify (i.scdn.co) y Apple Music (is*-ssl.mzstatic.com); las dos pasan por `api/image.js`. Si una canción no tiene portada, se dibuja una funda tipográfica con su título.
+
+## Garage
+Cuando el carro termina de cargar, el garage se prepara en segundo plano (reflejos del cuarto encendido, shaders, texturas y un frame fuera de pantalla), así que entrar ya no congela la página.

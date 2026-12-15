@@ -1,5 +1,5 @@
-const VERSION = "take-v12";
-const SHELL = ["/", "/assets/stage.js", "/assets/mark.svg", "/assets/mark-180.png", "/manifest.webmanifest"];
+const VERSION = "take-v15";
+const SHELL = ["/", "/assets/stage.js?v=11", "/assets/mark.svg", "/assets/mark-180.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
