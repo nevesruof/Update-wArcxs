@@ -35,7 +35,8 @@ DPR limitado (2 en celular, 1.75 en escritorio), sin MSAA en celular, sin bloom 
 Además de la música (lo que suena en Spotify, sincronizado), hay efectos sintetizados con Web Audio, sin archivos: el emblema al entrar, las lámparas del garage, el comando que se escribe solo, el monitor que se abre y el paso por su vidrio, una captura de Skell que se acerca o regresa, y un tick muy leve al pasar por los links. Solo suenan si el visitante eligió "sound on"; el botón de la barra y la tecla M silencian todo.
 
 ## Portadas de música
-La pared LED muestra la canción que suena ahora (Discord) y las últimas de stats.fm, con su portada real. stats.fm mezcla carátulas de Spotify (i.scdn.co) y Apple Music (is*-ssl.mzstatic.com); las dos pasan por `api/image.js`. Si una canción no tiene portada, se dibuja una funda tipográfica con su título.
+La pared LED muestra la portada a pantalla completa (la misma composición de la v9), con la canción que suena ahora (Discord) primero y las últimas de stats.fm después. stats.fm mezcla carátulas de Spotify (i.scdn.co) y Apple Music (is*-ssl.mzstatic.com); las dos pasan por `api/image.js`. Si una canción no tiene portada, se dibuja una funda tipográfica con su título.
 
 ## Garage
-Cuando el carro termina de cargar, el garage se prepara en segundo plano (reflejos del cuarto encendido, shaders, texturas y un frame fuera de pantalla), así que entrar ya no congela la página.
+El archivo del carro y el código del garage se descargan durante la intro; el cuarto se arma al terminarla y luego se prepara en segundo plano (reflejos del cuarto encendido, shaders, texturas y un frame fuera de pantalla), así que entrar no congela la página. Si alguien llega antes de que el carro esté, las luces esperan y lo revelan al estar listo.
+El decodificador meshopt corre en el hilo principal: la versión minificada de esm.sh rompe sus propios workers.
