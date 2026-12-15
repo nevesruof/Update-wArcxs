@@ -1,64 +1,32 @@
-# perfil
+# Take
 
-Página de perfil con presencia de Discord (tu bot), juegos con ficha de IGDB (Twitch) y stats.fm. Diseño inspirado en plxne.com.
+Página personal de una sola pantalla con escena WebGL (three.js) controlada por el scroll.
 
 ## Estructura
+- `index.html`: HTML, CSS y JS de la página (generado; no editar a mano).
+- `assets/stage.js`: la escena 3D (sala de paneles, logo cromado, pantallas curvas de cristal, mundo claro, anillos).
+- `assets/mark.bin`: malla 3D del logo (estrella + órbita) generada desde el vector; `assets/mark-lines.json`: sus curvas de nivel para el mundo claro.
+- `assets/mark.svg`, `mark-*.png`: el logo para favicon e iconos.
+- `assets/room.js`: la habitación con el Porsche y el escritorio (se carga sola cuando el visitante se acerca al final).
+- `assets/portal.js`: el espacio dentro del monitor, donde están las redes. Se ve a través de la pantalla (portal) y la cámara entra en él sin corte.
+- `assets/car.glb`: Porsche 992 GT3 R de vecarz (Sketchfab), licencia CC BY-NC-SA 4.0, optimizado (54.5 MB → 4.8 MB, 489k → 226k triángulos, texturas WebP 1K, compresión meshopt) y con pintura plateada en lugar de la decoración de carrera. Solo para uso no comercial y con crédito visible (ya está en la sección). La versión modificada queda bajo la misma licencia.
+- `assets/skell/1.jpg … 3.jpg`: imágenes de Skell Client. Son provisionales: reemplázalas por capturas reales (16:9, ~1600×900). Puedes poner más de 3 en `profile.project.visuals`: la composición se recalcula sola.
+- `api/image.js`: proxy de imágenes (Spotify, IGDB, Steam, Discord, Roblox) para poder usarlas como texturas. Necesario en producción.
+- `api/presence.js`, `api/activity.js`, `api/game-info.js`, `api/playback.js`: datos en vivo de Discord, juegos y música.
 
-- `index.html`: la página completa.
-- `assets/porsche-logo.js`: logo de la intro.
-- `api/last-played.js`: último juego de Roblox según el bot.
-- `404.html`: página de error con el auto ASCII (Vercel la sirve sola en rutas que no existen).
-- `manifest.webmanifest`, `sw.js`, `favicon.ico`, `assets/skell-*.png`: la página se puede instalar como app y abre sin conexión.
-- `assets/cover-take.jpg`: imagen de vista previa al compartir el enlace (1200x630).
-- `api/presence.js`, `api/activity.js`, `api/game-info.js`: funciones de Vercel que hablan con tu bot, Discord, IGDB, Steam y Roblox.
-- `lib/`: lógica compartida de las funciones.
-- `scripts/dev.mjs`: servidor local (`npm run dev`).
+## Secciones (en orden de scroll)
+1. Intro: líneas de construcción del logo + frase, elección de sonido.
+2. KV: sala oscura con pulsos de luz, logo cromado (se arrastra con el mouse), wordmark y presencia de Discord.
+3. Skell Client: SKELL en las paredes y el emblema de vidrio; luego las capturas como una constelación en profundidad que recorres hacia adelante. En desktop cada captura vive en su propio cuadrante (el texto ocupa el de abajo a la izquierda); en vertical forman una columna que sube. Avanzar hacia adelante solo puede alejar las cosas del centro, así que ninguna choca con otra ni con el texto en todo el recorrido. Al pulsar una captura, la constelación gira y la trae al frente para verla de cerca (← → para la anterior/siguiente, Esc, "back to the page" o seguir haciendo scroll para volver). Al final las capturas salen del encuadre y entra Playing.
+4. Playing: intro "PLAYING" y los juegos en pantallas curvas de cristal que se van hacia el fondo; la sala toma el color de cada juego.
+5. Break / Build: mundo claro; el logo como curvas de nivel que se separan en capas y se vuelven a juntar.
+6. Anillos de transición al mundo oscuro.
+7. Listening: la sala entera se vuelve una pared LED con la portada; título, artista y letra en vivo cuando aplica. Tocar el título reproduce un preview.
+8. Garage (`#garage`): la habitación mitad blanca y mitad negra, separadas por una línea irregular que recorre suelo, pared del fondo y techo. La cámara recorre el coche (frente 3/4, rueda y faro, perfil, alerón, vista alta trasera) y termina frente al escritorio. Mientras el coche está en escena, el lado blanco baja su luz y vuelve a su nivel al llegar al escritorio. La plataforma está incrustada en el suelo reflectante para que el coche conserve su reflejo y su sombra de contacto. La forma de la línea sale de la cuadrícula `GRID` al inicio de `room.js`.
+9. Contact (`#contact`, la última sección): la terminal escribe `cd ./links`, las líneas se desprenden de la pantalla hacia el fondo, la cámara se acerca hasta ver los subpíxeles, atraviesa el cristal y vuela hasta la lista. Cada fila es un enlace real (HTML encima del 3D): hover, foco con teclado y clic. Discord muestra tu estado en vivo del bot y Spotify lo que suena (o lo último de stats.fm). Con movimiento reducido no hay vuelo: fundido a negro y aparece la lista. Sin WebGL se muestra la lista simple.
 
-## Variables en Vercel
+## Scroll
+Todo sale de una sola posición de scroll: cada sección tiene una altura fija (en pantallas) y la escena se calcula a partir de la sección actual y su avance. Funciona igual hacia abajo y hacia arriba. En escritorio usa Lenis; en celular, scroll nativo.
 
-| Variable | Valor |
-| --- | --- |
-| `ACTIVITY_BOT_URL` | `http://fi10.bot-hosting.cloud:25169/api/activity` |
-| `ACTIVITY_BOT_TOKEN` | el mismo valor que `API_TOKEN` del `.env` del bot |
-| `IGDB_CLIENT_ID` | Client ID de tu app en dev.twitch.tv |
-| `IGDB_CLIENT_SECRET` | Client Secret de esa app |
-
-Sin las credenciales de IGDB las fichas de juego usan Steam, Roblox y la descripción de Discord.
-
-## Bot
-
-En el `.env` del bot cambia `PORT=26022` por `PORT=25169`, o borra esa línea para que use `SERVER_PORT` del hosting. `SITE_ORIGIN` y el resto se quedan igual. Reinicia el bot después.
-
-## Dominio
-
-El dominio no cambia: en Vercel sigue apuntando al mismo proyecto. Si redespliegas sobre el proyecto actual no hay que tocar nada del DNS.
-
-## Atajos
-
-`?` ayuda, `M` sonido, `P` reproductor, `/` buscar canción, `N` / `B` siguiente y anterior de la playlist, `T` tema (incluye `season`, que cambia según la época del año, y `auto`, que toma el color de la portada), `Y` letras (también con el icono de micrófono de la tarjeta de actividad), `C` compartir como imagen, `S` stats.fm, `G` arriba. Para ver la intro completa otra vez abre la página con `?intro` al final.
-
-## Carta para Matheo
-
-El botón del sobre (junto a sonido, tema y compartir) abre una carta. El texto y el GIF se editan en `profile.letter` de `index.html` (`to`, `lines`, `sign`, `gif`). Para el GIF, copia el archivo a `assets/` y pon `gif: "assets/nombre.gif"` (también acepta una URL https).
-
-## Música local
-
-El bloque de actividad de arriba tiene dos estados. Si estás escuchando Spotify dice `current activity` / `listening on spotify`. Si no, se queda siempre como `page activity` / `local music` con la playlist de las más escuchadas, el buscador y el estado de lo que suena en la página. Si alguien reproduce algo ahí, esa canción tiene prioridad y usa los mismos efectos que Spotify en vivo (aura, barra, letras).
-
-En el celular el audio solo se permite después de un toque, así que la página desbloquea un reproductor compartido en el primer toque. Si YouTube no arranca, cae solo al clip de 30 segundos.
-
-## Status
-
-El enlace `status` del pie (junto a `now` y `uses`) abre un panel con el estado de cada servicio y una barra de rapidez; su puntito de color avisa sin abrirlo. `/api/status` revisa en el servidor el bot de Discord, stats.fm, Roblox y las letras (y la key de YouTube si existe) y devuelve solo si responden y cuánto tardan. Se cachea 30 s. Por defecto usa tu usuario de stats.fm; se puede cambiar con la variable opcional `STATSFM_USER`.
-
-## Trofeos
-
-El botón de la copa abre 12 trofeos que se guardan en el navegador de cada visitante (localStorage), tres de ellos secretos. La lista está en `trophies` de `index.html`.
-
-## /now y /uses
-
-Son `now.html` y `uses.html`, con el estilo compartido en `assets/sub.css`. Se editan directamente en el HTML y `vercel.json` tiene `cleanUrls` para que se abran como `/now` y `/uses`. Para probarlas en local usa `now.html` y `uses.html` con el servidor sencillo.
-
-## Efectos
-
-El intro se deshace con el cursor o el dedo y se rearma. En escritorio hay un brillo que sigue al cursor y los botones del menú y las redes se acercan un poco al puntero. Todo se desactiva con "reducir movimiento" y en pantallas táctiles.
+## Rendimiento
+DPR limitado (2 en celular, 1.75 en escritorio), sin MSAA en celular, sin bloom en render por software. La escena se pausa con la pestaña oculta. Con "reducir movimiento" no hay pulsos ni intro animada. Sin WebGL se muestra la marca y las imágenes como HTML.
