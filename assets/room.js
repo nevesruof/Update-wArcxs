@@ -185,7 +185,7 @@ function canvasTex(w, h, draw) {
    createRoom
    ===================================================================== */
 const TUNE = { key: 46, rim: 34, logo: 14, pool: 0.08, paint: 0.25, paintMetal: 0.72, paintRough: 0.34, carEnv: 0.85, plinthWhite: 0.46, dimWhite: 0.42 };
-export function createRoom({ renderer, coarse, software, calm, markGeometry, links, rows, mail, timezone, place, onLetter, carUrl, skellImage }) {
+export function createRoom({ renderer, coarse, software, calm, markGeometry, links, rows, mail, timezone, place, onLetter, carUrl, skellImage, cue = () => {} }) {
   const lite = coarse || software;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
@@ -429,6 +429,10 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const carKey = addLight(new THREE.SpotLight(0xfff4e6, 1, 14, 0.5, 0.9, 1.4), TUNE.key, 0.25);
   carKey.position.set(-1.6, H - 0.05, 1.4); carKey.target.position.set(0, 0.4, -0.6); scene.add(carKey.target);
   if (!lite) { carKey.castShadow = true; carKey.shadow.mapSize.set(1024, 1024); carKey.shadow.bias = -0.0004; carKey.shadow.radius = 4; carKey.shadow.camera.near = 0.5; carKey.shadow.camera.far = 12; }
+  // the car and its key light never move: the shadow map is redrawn now and then (for the slow sway of the sculpture), not every frame
+  carKey.shadow.autoUpdate = false;
+  carKey.shadow.needsUpdate = true;
+  let shadowTick = 0;
   const carRim = addLight(new THREE.SpotLight(0xdfe8ff, 1, 14, 0.42, 0.9, 1.4), TUNE.rim, 0.35);
   carRim.position.set(2.4, H - 0.05, -3.2); carRim.target.position.set(0, 0.5, -0.6); scene.add(carRim.target);
   const logoLight = addLight(new THREE.SpotLight(0xffffff, 1, 8, 0.4, 0.8, 1.5), TUNE.logo, 0.5);
@@ -450,6 +454,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const minis = [];
   async function loadCar() {
     const loader = new GLTFLoader();
+    if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(2);
     loader.setMeshoptDecoder(MeshoptDecoder);
     let gltf;
     if (/\.txt$/.test(carUrl)) {
@@ -540,7 +545,8 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   scene.add(cubeCam);
   scene.environment = envRT.texture;
   screenMat.uniforms.tEnv.value = envRT.texture;
-  let lastEnvPower = -1;
+  let lastEnvPower = -1, envBaked = false, envK = 0;
+  const envMats = [];
   function updateEnv(power) {
     if (Math.abs(power - lastEnvPower) < 0.08 && lastEnvPower >= 0) return;
     lastEnvPower = power;
@@ -662,14 +668,22 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const post = { bloom: 0.32, k: 0.06, ca: 0.35, fade: 0 };
   let view = { scene, camera };
   const softWhite = new Set([hemi, whiteFill, whiteKey]);
-  function lightsAt(pr, t, stage = 0) {
+  const lamps = powerList.map(() => ({ on: false, off: 0 }));
+  function lightsAt(pr, t, stage = 0, audible = false) {
     // lights come on in sequence as the visitor walks in, then stay on
     power = clamp01((pr - 0.02) / 0.2);
-    powerList.forEach(([l, base, delay]) => {
+    powerList.forEach(([l, base, delay], i) => {
       const k = clamp01((power - delay) / 0.45);
+      const lamp = lamps[i];
+      if (k > 0.01 && !lamp.on) {
+        lamp.on = true;
+        if (audible && !l.isHemisphereLight && performance.now() - lamp.off > 700) cue("light", { pan: clamp01((l.position.x / W + 1) / 2) * 1.2 - 0.6, i });
+      } else if (k <= 0 && lamp.on) { lamp.on = false; lamp.off = performance.now(); }
       const flick = k > 0 && k < 1 && !calm ? (Math.sin(t * 60 + delay * 40) > 0.2 ? 1 : 0.35) : 1;
       l.intensity = base * sm(k) * flick * (softWhite.has(l) ? 1 - TUNE.dimWhite * stage : 1);
     });
+    envK = sm(clamp01((power - 0.05) / 0.55));
+    if (envBaked) for (const [m, base] of envMats) m.envMapIntensity = base * envK;
     const glow = clamp01((power - 0.1) / 0.5);
     ceilMat.userData.uniforms.uPower.value = glow;
     coveMat.color.setScalar(glow * 2.2);
@@ -686,20 +700,28 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     camera.lookAt(c.look);
     floor.material.uniforms.uCam.value.copy(camera.position);
   }
-  function setTyped(str) {
+  function setTyped(str, audible = false) {
     if (str === typedNow) return;
+    if (audible && str.length > typedNow.length) cue("key");
     typedNow = str;
     term.userData.redraw(hoverLine, str);
     inner.setTyped(str);
   }
-  let lastT = 0;
+  let lastT = 0, lastP = -1, lastQ = -1;
   function diveAt(q, t, pointer, narrow) {
+    // the monitor becomes a window, then the visitor passes through its glass (only while walking forward, not on jumps)
+    if (lastQ >= 0 && q > lastQ && q - lastQ < 0.08) {
+      if (lastQ < Q.portal && q >= Q.portal) cue("screen");
+      if (lastQ < Q.cross && q >= Q.cross) cue("through");
+    }
+    const stepQ = lastQ >= 0 && q > lastQ && q - lastQ < 0.08;
+    lastQ = q;
     const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
     lightsAt(1, t, 0);
     const desk = deskPose(narrow);
     const di = narrow ? 1 : 0;
     // the command types itself, then the screen becomes a window
-    setTyped(CMD.slice(0, Math.floor(clamp01((q - Q.type0) / (Q.type1 - Q.type0)) * CMD.length + 1e-4)));
+    setTyped(CMD.slice(0, Math.floor(clamp01((q - Q.type0) / (Q.type1 - Q.type0)) * CMD.length + 1e-4)), stepQ);
     const reveal = clamp01((q - Q.open0) / (0.62 - Q.open0));
     const space = clamp01((q - Q.open0 - 0.02) / 0.14);
     const fin = inner.final;
@@ -768,20 +790,82 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     const par = calm ? 0 : 1;
     if (seg === "room") {
       lastT = t;
-      lightsAt(p, t, sm(clamp01((p - 0.1) / 0.14)) * (1 - sm(clamp01((p - 0.8) / 0.2))));
+      lightsAt(p, t, sm(clamp01((p - 0.1) / 0.14)) * (1 - sm(clamp01((p - 0.8) / 0.2))), Math.abs(p - lastP) < 0.08);
+      lastP = p;
       placeCam(camAt(roomKeys(narrow), p), pointer, par * (1 - sm(clamp01((p - 0.9) / 0.1))));
       setTyped("");
-      screenMat.uniforms.uMix.value = 0; screenMat.uniforms.uSub.value = 0; screenMat.uniforms.uGlass.value = 0.2;
+      lastQ = -1;
+      screenMat.uniforms.uMix.value = 0; screenMat.uniforms.uSub.value = 0; screenMat.uniforms.uGlass.value = 0.2 * (envBaked ? envK : 1);
       Object.assign(post, { bloom: 0.32, k: 0.06, ca: 0.35, fade: 0 });
       view = { scene, camera };
       phase = { seg, q: 0, inside: false };
     } else diveAt(p, t, pointer, narrow);
     if (phase.inside) return;
+    if (++shadowTick % 12 === 0) carKey.shadow.needsUpdate = true;
     if (!calm) {
       knot.rotation.y = t * 0.25;
       if (sculpture) sculpture.rotation.y = Math.sin(t * 0.3) * 0.06 + pointer.x * 0.12;
     }
-    updateEnv(power);
+    if (!envBaked) updateEnv(power);
+  }
+  /* ---------------- getting the garage ready before the visitor arrives
+     Entering used to compile ~27 shaders, upload ~40 textures and re-render the room's reflections ten times while
+     the lights came on, all in the first frames. Now, once the car is in: the reflections of the lit room are baked
+     once, every shader is compiled in the background (in parallel where the browser allows), textures are uploaded
+     a few at a time while the page is idle, and one quiet frame is drawn off screen. */
+  let warmed = false, warmDone = false;
+  const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 500 }) : setTimeout(r, 60)));
+  function bakeEnv() {
+    const saved = powerList.map(([l]) => l.intensity);
+    lightsAt(1, 0, 0);
+    lastEnvPower = -1;
+    updateEnv(1);
+    powerList.forEach(([l], i) => (l.intensity = saved[i]));
+    scene.traverse((o) => [].concat(o.material || []).forEach((m) => { if (m && "envMapIntensity" in m && !m.envMap && !envMats.some(([x]) => x === m)) envMats.push([m, m.envMapIntensity]); }));
+    envBaked = true;
+  }
+  async function warm(target) {
+    if (warmed) return;
+    warmed = true;
+    await idle();
+    bakeEnv();
+    // the programs must be made for the same kind of target the garage is drawn into (linear, no tone mapping)
+    const prev = renderer.getRenderTarget();
+    for (const [sc, cam] of [[scene, camera], [inner.scene, inner.camera]]) {
+      await idle();
+      renderer.setRenderTarget(target);
+      const job = renderer.compileAsync ? renderer.compileAsync(sc, cam) : (renderer.compile(sc, cam), Promise.resolve());
+      renderer.setRenderTarget(prev);
+      try { await job; } catch { /* compiled on first use instead */ }
+    }
+    const texs = new Set();
+    const grab = (root) => root.traverse((o) => [].concat(o.material || []).forEach((m) => {
+      if (!m) return;
+      for (const k in m) { const v = m[k]; if (v && v.isTexture && !v.isRenderTargetTexture) texs.add(v); }
+      if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k].value; if (v && v.isTexture && !v.isRenderTargetTexture) texs.add(v); }
+    }));
+    grab(scene); grab(inner.scene);
+    let n = 0;
+    for (const t of texs) { if (n++ % 4 === 0) await idle(); try { renderer.initTexture(t); } catch { /* uploaded on first use */ } }
+    // one frame of the room and one of the space inside the monitor, off screen and with nothing culled, so every
+    // object has been drawn once (shadow map, floor reflections, portal) before the visitor arrives
+    const drawAll = async (sc, cam, rt) => {
+      await idle();
+      const culled = [];
+      sc.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+      renderer.setRenderTarget(rt);
+      renderer.render(sc, cam);
+      renderer.setRenderTarget(prev);
+      culled.forEach((o) => (o.frustumCulled = true));
+    };
+    placeCam(camAt(roomKeys(innerWidth < 761), 0.3), { x: 0, y: 0 }, 0);
+    lightsAt(1, 0, 0);
+    carKey.shadow.needsUpdate = true;
+    await drawAll(scene, camera, target);
+    lightsAt(0, 0, 0);
+    await drawAll(inner.scene, inner.camera, inner.rt);
+    await drawAll(inner.scene, inner.camera, target);
+    warmDone = true;
   }
   function resize(w, h) {
     camera.aspect = w / h;
@@ -794,5 +878,5 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   }
   loadCar().catch((e) => console.warn("car", e));
   const objects = { plinth, floor, carKey, carRim, logoLight, car, whiteKey, whiteFill, hemi };
-  return { objects, inner, phase: () => phase, rects: (w, h) => inner.rects(w, h), hoverRow: (i) => inner.setHover(i), setRows: (r) => inner.setRows(r), get scene() { return view.scene; }, get camera() { return view.camera; }, view: () => view, post, update, resize, pick, hover, activate, get ready() { return carReady; } };
+  return { objects, inner, phase: () => phase, rects: (w, h) => inner.rects(w, h), hoverRow: (i) => inner.setHover(i), setRows: (r) => inner.setRows(r), get scene() { return view.scene; }, get camera() { return view.camera; }, view: () => view, post, update, resize, pick, hover, activate, warm, get ready() { return carReady; }, get warmDone() { return warmDone; } };
 }

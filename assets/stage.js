@@ -106,7 +106,7 @@ const studio = (() => { const env = new THREE.Scene(); softboxes(env); return pm
 const R = 10, COLS = 46, ROWH = 0.95;
 const room = {
   uTime: { value: 0 }, uLit: { value: 0 }, uImg: { value: 0 }, uCover: { value: 0 }, uSwap: { value: 0 }, uType: { value: 1 }, uTypeMix: { value: 0 },
-  uBright: { value: 1 }, uFlicker: { value: 1 }, uGrid: { value: 0 }, uScroll: { value: 0 },
+  uBright: { value: 1 }, uFlicker: { value: 1 }, uGrid: { value: 0 }, uScroll: { value: 0 }, uBigW: { value: 3 }, uWave: { value: 2 },
   uTint: { value: new THREE.Color(0.4, 0.76, 0.9) },
   tType: { value: null }, tType2: { value: null }, tImg: { value: blank }, tImgB: { value: blank },
 };
@@ -116,7 +116,7 @@ const roomMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
     precision highp float;
-    uniform float uTime, uLit, uImg, uCover, uSwap, uType, uTypeMix, uBright, uFlicker, uGrid, uScroll;
+    uniform float uTime, uLit, uImg, uCover, uSwap, uType, uTypeMix, uBright, uFlicker, uGrid, uScroll, uBigW, uWave;
     uniform vec3 uTint; uniform sampler2D tType, tType2, tImg, tImgB; varying vec3 vPos;
     #define PI 3.14159265
     const float COLS = ${COLS.toFixed(1)}; const float ROWH = ${ROWH.toFixed(3)};
@@ -160,15 +160,19 @@ const roomMat = new THREE.ShaderMaterial({
       vec3 img = pick(clamp(vec2(c.x/13.0 + 0.5, 0.5 + wy/8.0), 0.02, 0.98), 4.0, sw);
       img = pow(img, vec3(1.25))*(0.45+0.6*h1)*mesh*moire*0.55*horizon*(0.35+0.65*exp(-th*th*2.5));
 
-      // LED wall: one huge sharp cover across the centre, full covers on the outer panels
-      vec2 big = vec2(g.x/11.0 + 0.5, wy/9.4 + 0.5);
-      float inBig = step(abs(g.x), 5.5)*step(abs(wy), 4.7);
+      // LED wall: one huge sharp cover in the centre, square and on whole panels, full covers on the outer panels
+      float bigH = uBigW*(2.0*PI*${R.toFixed(1)}/COLS);
+      vec2 big = vec2(g.x/(2.0*uBigW) + 0.5, wy/(2.0*bigH) + 0.5);
+      float inBig = step(abs(g.x), uBigW)*step(abs(wy), bigH);
       vec2 small = (f - 0.5)*vec2(1.0, 1.0/1.4*sz/sz) + 0.5;
       vec3 cov = mix(pick(clamp(small, 0.0, 1.0), 0.5, sw)*0.42, pick(clamp(big, 0.0, 1.0), 0.0, sw)*1.05, inBig);
       cov = pow(cov, vec3(1.05))*mesh*(0.92 + 0.08*moire)*(0.8 + 0.4*h1*(1.0-inBig))*horizon*(0.6 + 0.5*exp(-th*th*1.2))*1.15;
 
       float dl = h2*0.75;
       float on = smoothstep(dl, dl+0.25, uLit);
+      // the intro: panels switch on in a ring that spreads out from behind the emblem, then settle back
+      float wd = clamp(abs(th)/PI*0.8 + abs(vPos.y)/13.0*0.4 + h1*0.06, 0.0, 1.0);
+      on = max(on, smoothstep(wd, wd + 0.05, uWave)*(1.0 - smoothstep(wd + 0.07, wd + 0.26, uWave))*(0.3 + 0.4*h2));
       float fl = step(0.45, hash(id + floor(uTime*24.0)));
       on *= mix(1.0, fl, uFlicker*(1.0 - abs(on*2.0-1.0)));
       float im = smoothstep(dl, dl+0.25, uImg);
@@ -209,7 +213,20 @@ function updateEnv(force) {
 }
 
 /* ================================================================ the mark: chrome */
-const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07, envMap: envRT.texture, envMapIntensity: 1.25 });
+const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07, envMap: envRT.texture, envMapIntensity: 1.25, emissive: 0xffffff, emissiveIntensity: 0 });
+const sweep = { uSweep: { value: -9 }, uSweepA: { value: 0 } };
+chrome.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, sweep);
+  sh.fragmentShader = sh.fragmentShader
+    .replace("void main() {", "uniform float uSweep, uSweepA;\nvoid main() {")
+    .replace("#include <opaque_fragment>", `
+      // a tall softbox carried across in front of the emblem: its reflection runs along every bevel
+      vec3 rv = reflect(-normalize(vViewPosition), normalize(normal));
+      float bar = exp(-pow((rv.x - uSweep)/0.085, 2.0))*smoothstep(-0.25, 0.3, rv.z)*smoothstep(-0.9, -0.35, rv.y)*(1.0 - smoothstep(0.5, 0.92, rv.y));
+      outgoingLight += vec3(1.0, 0.985, 0.96)*bar*uSweepA;
+      #include <opaque_fragment>`);
+};
+chrome.customProgramCacheKey = () => "take-chrome-sweep";
 const mark = new THREE.Group();
 scene.add(mark);
 async function loadMark(url) {
@@ -277,13 +294,17 @@ const planes = {};
 function plane(name, text, font, px, color = 1) {
   const { tex, aspect } = textCanvas(text, font, px);
   const mat = new THREE.ShaderMaterial({
-    uniforms: { tMap: { value: tex }, uColor: { value: color }, uGlitch: { value: 0 }, uTime: { value: 0 }, uFade: { value: 1 } },
+    uniforms: { tMap: { value: tex }, uColor: { value: color }, uGlitch: { value: 0 }, uTime: { value: 0 }, uFade: { value: 1 }, uScan: { value: -1 }, uResY: { value: 1 } },
     transparent: true, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tMap; uniform float uColor, uGlitch, uTime, uFade; varying vec2 vUv;
+      uniform sampler2D tMap; uniform float uColor, uGlitch, uTime, uFade, uScan, uResY; varying vec2 vUv;
       float hash(float n){ return fract(sin(n)*43758.5453); }
       void main(){
+        // shown only above the scan line while it passes (uScan < 0: shown whole)
+        float sy = gl_FragCoord.y/uResY;
+        if (uScan > -0.5 && sy < uScan) discard;
+        float hotEdge = uScan > -0.5 ? exp(-pow((sy - uScan)*uResY/7.0, 2.0)) : 0.0;
         vec2 uv = vUv;
         float row = floor(uv.y*14.0);
         uv.x += (hash(row + floor(uTime*12.0)) - 0.5)*0.25*uGlitch*step(0.55, hash(row*7.1 + floor(uTime*8.0)));
@@ -292,7 +313,7 @@ function plane(name, text, font, px, color = 1) {
         float a = max(max(r,g),b);
         float cut = hash(floor(uv.y*60.0) + floor(uTime*30.0)) < uGlitch*0.25 ? 0.0 : 1.0;
         if (a*cut < 0.5 || uFade < hash(floor(vUv.x*40.0) + floor(vUv.y*9.0)*40.0)) discard;
-        gl_FragColor = vec4(vec3(r,g,b)*uColor, 1.0);
+        gl_FragColor = vec4(vec3(r,g,b)*uColor + vec3(1.0, 0.5, 0.22)*hotEdge*1.6, 1.0);
       }`,
   });
   const m = new THREE.Mesh(new THREE.PlaneGeometry(aspect, 1), mat);
@@ -322,12 +343,13 @@ const edgeGlass = new THREE.MeshPhysicalMaterial({
 const backMat = new THREE.MeshStandardMaterial({ color: 0x06080a, metalness: 0.6, roughness: 0.25, envMap: studio, envMapIntensity: 0.6 });
 function screenMat(aspect) {
   return new THREE.ShaderMaterial({
-    uniforms: { tMap: { value: blank }, uAspect: { value: aspect }, uTexAspect: { value: 1 }, uFocus: { value: 1 }, uSmear: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 }, uRim: { value: 0.4 } },
+    uniforms: { tMap: { value: blank }, uAspect: { value: aspect }, uTexAspect: { value: 1 }, uFocus: { value: 1 }, uSmear: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 }, uRim: { value: 0.4 },
+      uLift: { value: 1 }, uToe: { value: 0 }, uPop: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv; varying vec3 vN; varying vec3 vView;
       void main(){ vUv = uv; vec4 wp = modelMatrix*vec4(position,1.0); vN = normalize(mat3(modelMatrix)*normal); vView = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix*viewMatrix*wp; }`,
     fragmentShader: /* glsl */ `
-      uniform sampler2D tMap; uniform float uAspect, uTexAspect, uFocus, uSmear, uFade, uTime, uRim; varying vec2 vUv; varying vec3 vN; varying vec3 vView;
+      uniform sampler2D tMap; uniform float uAspect, uTexAspect, uFocus, uSmear, uFade, uTime, uRim, uLift, uToe, uPop; varying vec2 vUv; varying vec3 vN; varying vec3 vView;
       vec2 cover(vec2 uv){ vec2 s = uAspect > uTexAspect ? vec2(1.0, uTexAspect/uAspect) : vec2(uAspect/uTexAspect, 1.0); return (uv-0.5)*s + 0.5; }
       void main(){
         vec2 d = vUv - 0.5;
@@ -338,7 +360,12 @@ function screenMat(aspect) {
         col.r = texture2D(tMap, cover(0.5 + lens*(1.0+sp) + vec2(uSmear*0.03,0.0))).r;
         col.g = texture2D(tMap, cover(0.5 + lens)).g;
         col.b = texture2D(tMap, cover(0.5 + lens*(1.0-sp) - vec2(uSmear*0.03,0.0))).b;
-        col = pow(col, vec3(2.2));
+        // each picture's own exposure (measured when it loads): dark ones are lifted, deep shadows keep their form
+        vec3 pc = pow(max(col, vec3(0.0)), vec3(1.0/2.2));
+        pc = pow(pc, vec3(uLift));
+        pc = mix(pc, pow(pc, vec3(0.55)), uToe*(1.0 - pc)*(1.0 - pc));
+        pc = mix(pc, pc*pc*(3.0 - 2.0*pc), uPop);
+        col = pow(pc, vec3(2.2));
         float vig = smoothstep(0.95, 0.25, length(d*vec2(1.0,1.25))*1.25);
         col *= mix(0.6, 1.0, vig);
         float fres = pow(1.0 - max(dot(normalize(vN), normalize(vView)), 0.0), 3.0);
@@ -363,10 +390,52 @@ function makeScreen(w, h, radius, depth = 0.07, edge = edgeGlass) {
   scene.add(g);
   return g;
 }
-function setScreenTex(m, t) {
+function setScreenTex(m, t, look) {
   const u = m.userData.mat.uniforms;
   u.tMap.value = t || blank;
   u.uTexAspect.value = t && t.image ? t.image.width / t.image.height : 1;
+  u.uLift.value = look ? look.lift : 1; u.uToe.value = look ? look.toe : 0; u.uPop.value = look ? look.pop : 0;
+}
+// how a picture should be exposed on a screen: measured from the picture itself (median, shadows, contrast)
+function imageLook(t) {
+  const look = { lift: 1, toe: 0, pop: 0 };
+  try {
+    const img = t.image, w = 64, h = Math.max(1, Math.round((64 * img.height) / img.width));
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(img, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) L[j] = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    L.sort();
+    const at = (q) => L[Math.min(L.length - 1, Math.floor(L.length * q))];
+    const med = Math.max(0.02, at(0.5)), low = at(0.2), high = at(0.98);
+    look.lift = clamp(Math.log(0.4) / Math.log(med), 0.62, 1);
+    look.toe = clamp((0.14 - low) / 0.14) * 0.5;
+    look.pop = clamp((0.55 - (high - low)) / 0.55) * 0.35;
+  } catch { /* a picture that can't be read keeps the neutral look */ }
+  return look;
+}
+// a song without artwork still gets a sleeve: its title set in the page's type, never a grey square
+function sleeve(title, artist) {
+  const c = document.createElement("canvas"); c.width = c.height = 1024;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 1024, 1024);
+  g.addColorStop(0, "#161a1d"); g.addColorStop(1, "#040506");
+  x.fillStyle = g; x.fillRect(0, 0, 1024, 1024);
+  x.strokeStyle = "rgba(255,255,255,0.04)"; x.lineWidth = 2;
+  for (let r = 70; r < 760; r += 16) { x.beginPath(); x.arc(790, 240, r, 0, Math.PI * 2); x.stroke(); }
+  x.fillStyle = "#ff5a1f"; x.fillRect(84, 600, 76, 6);
+  x.fillStyle = "#e8ecee"; x.font = '400 62px "Michroma", sans-serif'; x.textBaseline = "top";
+  const words = String(title || "").toUpperCase().split(/\s+/), lines = [];
+  let line = "";
+  for (const word of words) { const next = line ? `${line} ${word}` : word; if (x.measureText(next).width > 860 && line) { lines.push(line); line = word; } else line = next; }
+  if (line) lines.push(line);
+  lines.slice(0, 3).forEach((l, i) => x.fillText(l, 84, 640 + i * 84));
+  x.fillStyle = "rgba(232,236,238,0.55)"; x.font = '400 30px "Geist Mono", monospace';
+  x.fillText(String(artist || "").slice(0, 48), 84, 920);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
 const lists = { skell: [], playing: [], listening: [] };
 const screens = { playing: [], skell: [] };
@@ -529,13 +598,14 @@ class MixPass extends Pass {
     this.c = new THREE.WebGLRenderTarget(1, 1, opts);
     this.uniforms = {
       tDark: { value: this.a.texture }, tLight: { value: this.b.texture }, tRoom: { value: this.c.texture }, uRoom: { value: 0 }, uWipe: { value: 0 }, uRings: { value: 0 },
+      uScanY: { value: 0.5 }, uScanA: { value: 0 }, uResY: { value: 1 },
       uTime: { value: 0 }, uAspect: { value: 1 }, uPointer: { value: new THREE.Vector3(0.5, 0.5, 0) },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.0,1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tDark, tLight, tRoom; uniform float uWipe, uRings, uTime, uAspect, uRoom; uniform vec3 uPointer; varying vec2 vUv;
+        uniform sampler2D tDark, tLight, tRoom; uniform float uWipe, uRings, uTime, uAspect, uRoom, uScanY, uScanA, uResY; uniform vec3 uPointer; varying vec2 vUv;
         void main(){
           vec2 uv = vUv;
           vec2 pd = (uv - uPointer.xy)*vec2(uAspect,1.0);
@@ -565,6 +635,11 @@ class MixPass extends Pass {
             col = mix(base, mix(vec3(0.02), vec3(0.94), st), show*mask);
           }
           if (uRoom > 0.0) col = mix(col, texture2D(tRoom, uv).rgb, uRoom);
+          if (uScanA > 0.001) {
+            float dy = (vUv.y - uScanY)*uResY;
+            float ends = smoothstep(0.0, 0.08, vUv.x)*smoothstep(1.0, 0.92, vUv.x);
+            col += vec3(1.0, 0.36, 0.12)*uScanA*ends*(exp(-dy*dy/1.6)*1.4 + exp(-dy*dy/260.0)*0.12);
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
     }));
@@ -638,16 +713,17 @@ function loadHouse() {
   const base = document.querySelector('meta[name="take-assets"]')?.content || "/assets/";
   const carFile = document.querySelector('meta[name="take-car"]')?.content || "car.glb";
   const profile = window.takeProfile || {};
-  import("./room.js").then(({ createRoom }) => {
+  import("./room.js?v=11").then(({ createRoom }) => {
     const links = [...(profile.links || []), ...(profile.mail ? [{ label: "mail", handle: profile.mail, href: `mailto:${profile.mail}` }] : [])];
     house = createRoom({
       renderer, coarse, software, calm, markGeometry: mark.children[0].geometry, links, rows: pendingRows || links, mail: profile.mail, timezone: profile.timezone, place: profile.place,
-      onLetter: () => document.getElementById("letterOpen")?.click(), carUrl: base + carFile, skellImage: (profile.project && profile.project.visuals && profile.project.visuals[1]) || "",
+      onLetter: () => document.getElementById("letterOpen")?.click(), carUrl: base + carFile, cue: (name, o) => window.takeSound && window.takeSound.play(name, o), skellImage: (profile.project && profile.project.visuals && profile.project.visuals[1]) || "",
     });
     house.resize(innerWidth, innerHeight);
   }).catch((e) => { houseLoading = false; console.warn("room", e); });
 }
-const S = { intro: 0, introAt: 0, ignited: false, pulse: 0, drag: { x: 0, y: 0, vx: 0, vy: 0, on: false, px: 0, py: 0 }, pointer: { x: 0, y: 0, tx: 0, ty: 0 } };
+const INTRO_MS = 3600;
+const S = { intro: 0, introAt: 0, ignited: false, pulse: 0, rig: null, fromGate: false, cues: {}, drag: { x: 0, y: 0, vx: 0, vy: 0, on: false, px: 0, py: 0 }, pointer: { x: 0, y: 0, tx: 0, ty: 0 } };
 let flowVel = 0;
 const poses = () => {
   const n = narrow();
@@ -732,7 +808,7 @@ function evaluate(flow) {
   } else if (name === "listening") {
     st.markVis = 0;
     const count = Math.max(1, lists.listening.length);
-    const pos = clamp(p * 1.18 - 0.05) * (count - 1 + 0.001);
+    const pos = clamp(p * 1.15 - 0.05) * (count - 1 + 0.001);
     st.room = { ...st.room, type: 0, cover: 1 - band(p, 0.86, 0.98), flicker: 1, swap: ease(clamp((pos % 1 - 0.35) / 0.5)), bright: 1 - band(p, 0.9, 1), src: "listening", index: Math.floor(pos) };
     st.camZ = 3.6 - p * 0.5;
     st.camY = 0.1 + (p - 0.5) * 0.25;
@@ -764,24 +840,68 @@ function setRoomSource(st) {
   room.tImg.value = (list[i0] && list[i0].texture) || blank;
   room.tImgB.value = (list[i1] && list[i1].texture) || blank;
   room.uSwap.value = sw;
+  // the songs changed while the wall is up: the panels flip from the old cover to the new one
+  if (src === "listening" && LS.from) {
+    const k = clamp((performance.now() - LS.t0) / 1400);
+    if (k >= 1) LS.from = null;
+    else {
+      const old = LS.from[Math.min(i0, LS.from.length - 1)];
+      room.tImg.value = (old && old.texture) || room.tImg.value;
+      room.tImgB.value = (list[i0] && list[i0].texture) || blank;
+      room.uSwap.value = ease(k);
+    }
+  }
 }
+// the emblem's pose that matches the intro's drawing exactly: same place and size on screen, facing the visitor.
+// It keeps its final size and starts deeper in the room instead, so the move that follows is a push through space.
+function solveIntro() {
+  const g = mark.children[0] && mark.children[0].geometry;
+  if (!g || !S.rig) return null;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const bb = g.boundingBox, R = S.rig;
+  const camZ = 4.35;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const s = poses().kv.s;
+  const d = (s * (bb.max.y - bb.min.y)) / (((R.h / innerHeight) * 2) * tanH);
+  const cxN = (R.cx / innerWidth) * 2 - 1, cyN = 1 - (R.cy / innerHeight) * 2;
+  return { camZ, s, x: cxN * d * tanH * camera.aspect - s * (bb.max.x + bb.min.x) / 2, y: cyN * d * tanH - s * (bb.max.y + bb.min.y) / 2, z: camZ - d - s * bb.max.z };
+}
+const vTop = new THREE.Vector3(), vBot = new THREE.Vector3();
 function apply(st, t) {
   const n = narrow();
   const k = S.intro;
+  const t1 = S.ignited ? (performance.now() - S.introAt) / 1000 : 0;
+  if (S.ignited && !calm && k < 1 && S.rig && !S.rig.pose) S.rig.pose = solveIntro();
+  const R0 = S.ignited && !calm && k < 1 && S.rig && S.rig.pose;
+  const q = R0 ? easeIO(clamp((t1 - 0.3) / 2.5)) : 1;
   const r = st.room;
   if (st.skell && SK.b > 0.001) r.img = mix(r.img, 0.5, SK.b);
   room.uLit.value = r.lit; room.uImg.value = r.img; room.uCover.value = r.cover; room.uType.value = r.type; room.uTypeMix.value = r.typeMix;
-  room.uBright.value = r.bright; room.uGrid.value = r.grid; room.uFlicker.value = r.flicker; room.uTime.value = t;
+  room.uBright.value = r.bright * (R0 ? ease(clamp((t1 - 0.7) / 0.75)) : S.ignited || calm ? 1 : 0.0); room.uGrid.value = r.grid;
+  room.uWave.value = R0 ? clamp((t1 - 1.05) / 1.6) * 1.45 : 2; room.uFlicker.value = r.flicker; room.uTime.value = t;
   room.uScroll.value = ((window.takeScroll ? window.takeScroll.y : 0) / innerHeight) * 0.35;
+  room.uBigW.value = n ? 2 : 3;
   setRoomSource(st);
 
-  // chrome mark
+  // chrome mark: at the start of the entrance it is the drawing (same place, facing the visitor, white-hot); it cools
+  // into chrome while a light bar crosses it, turns to show its depth, and comes forward to its place in the room
   const pose = st.pose;
   mark.visible = st.markVis > 0.01;
-  mark.position.set(pose.x, pose.y, pose.z);
-  mark.scale.setScalar(pose.s * mix(0.7, 1, ease2(k)) * (0.25 + 0.75 * st.markVis));
   const sway = calm ? 0 : Math.sin(t * 0.35) * 0.14;
-  mark.rotation.set(pose.rx + S.drag.y + S.pointer.y * 0.12, pose.ry + sway + S.drag.x + S.pointer.x * 0.25, Math.sin(t * 0.21) * 0.03);
+  if (R0) {
+    const arc = Math.sin(Math.PI * q);
+    mark.position.set(mix(R0.x, pose.x, q), mix(R0.y, pose.y, q), mix(R0.z, pose.z, q) + arc * 0.2);
+    mark.scale.setScalar(mix(R0.s, pose.s, q) * (0.25 + 0.75 * st.markVis));
+    mark.rotation.set((pose.rx + S.drag.y + S.pointer.y * 0.12) * q + arc * 0.16, (pose.ry + sway + S.drag.x + S.pointer.x * 0.25) * q - arc * 0.62, Math.sin(t * 0.21) * 0.03 * q);
+  } else {
+    mark.position.set(pose.x, pose.y, pose.z);
+    mark.scale.setScalar(pose.s * (0.25 + 0.75 * st.markVis));
+    mark.rotation.set(pose.rx + S.drag.y + S.pointer.y * 0.12, pose.ry + sway + S.drag.x + S.pointer.x * 0.25, Math.sin(t * 0.21) * 0.03);
+  }
+  chrome.emissiveIntensity = R0 ? 2.4 * (1 - ease(clamp((t1 - 0.2) / 0.95))) : 0;
+  sweep.uSweep.value = R0 ? mix(-1.25, 1.25, ease(clamp((t1 - 0.45) / 1.3))) : -9;
+  sweep.uSweepA.value = R0 ? 2.2 * hump(t1, 0.45, 0.8, 1.45, 1.8) : 0;
+  if (R0 && t1 > 1.05 && !S.cues.glint) { S.cues.glint = true; if (window.takeSound) window.takeSound.play("glint", { pan: 0.2 }); }
 
   // wordmark
   const w = planes.word;
@@ -790,8 +910,8 @@ function apply(st, t) {
     const h = Math.min((viewWidthAt(0.55) * (n ? 0.9 : 0.58)) / w.userData.aspect, 0.7);
     w.scale.setScalar(h);
     w.position.set(0, st.wordY, 0.55);
-    w.material.uniforms.uFade.value = st.word * ease(band(k, 0.45, 1));
-    w.material.uniforms.uGlitch.value = (1 - ease(band(k, 0.5, 1))) * 0.8 + (1 - st.word) * 0.6;
+    w.material.uniforms.uFade.value = S.ignited || calm ? st.word : 0;
+    w.material.uniforms.uGlitch.value = (1 - st.word) * 0.6;
     w.material.uniforms.uTime.value = t;
   }
   const pt = planes.playing;
@@ -898,15 +1018,41 @@ function apply(st, t) {
   drawing.position.set(n ? 0.05 : 0.95, n ? 1.15 : 0.05, 0);
   drawing.rotation.set(-0.12 - st.open * 0.3 + S.pointer.y * 0.1, -0.2 - st.open * 0.42 + (calm ? 0 : Math.sin(t * 0.25) * 0.05) + S.pointer.x * 0.25, -0.02);
 
-  // camera: the intro starts with the lens almost touching the chrome
-  const close = mark.position.z + 0.5;
-  camera.position.set(S.pointer.x * 0.12, -S.pointer.y * 0.08 + st.camY, mix(close, st.camZ, ease2(k)));
-  camera.lookAt(mix(mark.position.x, 0, ease2(k)), mix(mark.position.y, st.camY * 0.5, ease2(k)), -2);
-  lens.uniforms.uK.value = mix(0.55, inHouse ? house.post.k : st.lensK, ease(k));
+  // camera: straight on at first (the drawing is flat), it eases in as the emblem comes forward
+  if (R0) {
+    camera.position.set(S.pointer.x * 0.12 * q, (-S.pointer.y * 0.08 + st.camY) * q, mix(R0.camZ, st.camZ, ease2(clamp((t1 - 0.3) / 2.8))));
+    camera.lookAt(0, st.camY * 0.5 * q, -2);
+  } else {
+    camera.position.set(S.pointer.x * 0.12, -S.pointer.y * 0.08 + st.camY, st.camZ);
+    camera.lookAt(0, st.camY * 0.5, -2);
+  }
+  const lensK = inHouse ? house.post.k : st.lensK;
+  lens.uniforms.uK.value = R0 ? mix(0.03, lensK, ease(clamp((t1 - 0.5) / 2.4))) : lensK;
   lens.uniforms.uCA.value = inHouse ? house.post.ca : st.house ? 0.35 : 1;
   lens.uniforms.uTime.value = t;
-  lens.uniforms.uFade.value = Math.max(1 - clamp(k * 3), inHouse ? house.post.fade : 0);
+  lens.uniforms.uFade.value = Math.max(R0 && !S.fromGate ? 1 - clamp(t1 / 0.45) : !S.ignited && !calm ? 1 : 0, inHouse ? house.post.fade : 0);
+  // the intro's orange construction line stays on screen, travels to the wordmark and draws it in as it passes
+  const drawH = innerHeight * DPR;
+  mixPass.uniforms.uResY.value = drawH;
+  if (w) w.material.uniforms.uResY.value = drawH;
+  if (R0 && w) {
+    vTop.set(0, w.position.y + w.scale.y * 0.5, w.position.z).project(camera);
+    vBot.set(0, w.position.y - w.scale.y * 0.5, w.position.z).project(camera);
+    const yTop = (vTop.y + 1) / 2 + 0.01, yBot = (vBot.y + 1) / 2 - 0.01, yGate = 1 - S.rig.lineY / innerHeight;
+    let y = yGate, reveal = 1.1;
+    if (t1 >= 1.35) y = mix(yGate, yTop, easeIO(clamp((t1 - 1.35) / 0.4)));
+    if (t1 >= 1.75) { y = mix(yTop, yBot, easeIO(clamp((t1 - 1.75) / 0.8))); reveal = y; }
+    if (t1 >= 2.55) reveal = -1;
+    mixPass.uniforms.uScanY.value = y;
+    mixPass.uniforms.uScanA.value = (S.fromGate ? 1 : ease(clamp(t1 / 0.5))) * (1 - ease(clamp((t1 - 2.55) / 0.4)));
+    w.material.uniforms.uScan.value = reveal;
+  } else {
+    mixPass.uniforms.uScanA.value = 0;
+    if (w) w.material.uniforms.uScan.value = -1;
+  }
   if (mark.visible) updateEnv(false);
+  // once the car is in, the garage gets itself ready in the background (see room.js: warm)
+  if (house && house.ready && !house.warming) { house.warming = true; house.warm(mixPass.c); }
   if (!house && (window.takeScroll && ["playing", "playingOut", "break", "build", "listening", "room", "links"].includes(window.takeScroll.name) || performance.now() - S.introAt > 9000 && S.ignited)) loadHouse();
 }
 
@@ -936,6 +1082,7 @@ function skellOpen(i) {
   if (SK.focus < 0 || SK.b < 0.05) { SK.pos.copy(tg.pos); SK.quat.copy(tg.quat); SK.fromPos.copy(tg.pos); SK.fromQuat.copy(tg.quat); }
   else { SK.fromPos.copy(SK.pos); SK.fromQuat.copy(SK.quat); }
   SK.toPos.copy(tg.pos); SK.toQuat.copy(tg.quat); SK.fT0 = now;
+  if (SK.focus !== i && window.takeSound) window.takeSound.play("open");
   SK.focus = i;
   SK.openY = window.takeScroll.y;
   if (SK.bTo !== 1) skellTween(1, now);
@@ -944,6 +1091,7 @@ function skellOpen(i) {
 function skellClose(instant) {
   if (SK.focus < 0 && SK.bTo === 0) return;
   const now = performance.now() / 1000;
+  if (!instant && window.takeSound) window.takeSound.play("close");
   skellTween(0, instant ? now - 10 : now);
   if (instant) SK.b = 0;
   const was = SK.focus;
@@ -1033,8 +1181,14 @@ function placeLinks(ph) {
 }
 if (diveNav) {
   const index = (e) => { const a = e.target.closest("a"); return a ? [...diveNav.querySelectorAll("a")].indexOf(a) : -1; };
-  diveNav.addEventListener("pointerover", (e) => house && house.hoverRow(index(e)));
-  diveNav.addEventListener("pointerleave", () => house && house.hoverRow(-1));
+  let lastRow = -1;
+  diveNav.addEventListener("pointerover", (e) => {
+    const i = index(e);
+    if (i >= 0 && i !== lastRow && window.takeSound) window.takeSound.play("tick");
+    lastRow = i;
+    if (house) house.hoverRow(i);
+  });
+  diveNav.addEventListener("pointerleave", () => { lastRow = -1; if (house) house.hoverRow(-1); });
   diveNav.addEventListener("focusin", (e) => house && house.hoverRow(index(e)));
   diveNav.addEventListener("focusout", () => house && house.hoverRow(-1));
 }
@@ -1094,13 +1248,13 @@ function frame(now) {
   const flow = window.takeScroll || { name: "kv", p: 0, y: 0 };
   flowVel = (flow.y - prevY) / Math.max(dt, 0.001) / 60;
   prevY = flow.y;
-  S.intro = S.ignited ? (calm ? 1 : clamp((now - S.introAt) / 3200)) : 0;
+  const pnow = performance.now();
+  S.intro = S.ignited ? (calm ? 1 : clamp((pnow - S.introAt) / INTRO_MS)) : 0;
   if (calm) S.pulse = 0;
   else {
-    const kk = (now - S.introAt) / 1000;
-    const up = kk < 2.2 ? clamp(kk / 1.4) * (1 - clamp((kk - 1.6) / 0.6)) : 0;
-    const cyc = (((kk - 2.2) % 7.5) + 7.5) % 7.5;
-    S.pulse = Math.max(up, kk > 2.2 && cyc < 1.5 ? Math.sin((cyc / 1.5) * Math.PI) : 0);
+    const kk = (pnow - S.introAt) / 1000;
+    const cyc = (((kk - 6.5) % 7.5) + 7.5) % 7.5;
+    S.pulse = kk > 6.5 && cyc < 1.5 ? Math.sin((cyc / 1.5) * Math.PI) : 0;
   }
   S.pointer.x += (S.pointer.tx - S.pointer.x) * 0.06;
   S.pointer.y += (S.pointer.ty - S.pointer.y) * 0.06;
@@ -1115,19 +1269,41 @@ function frame(now) {
 }
 
 /* ================================================================ API */
+const LS = { from: null, t0: 0 };
 async function fill(kind, items) {
-  const list = items.map((it) => ({ ...it, texture: null }));
+  const list = items.map((it) => ({ ...it, texture: null, look: null }));
+  await Promise.all(list.map(async (it) => {
+    it.texture = await texture(it.image);
+    if (!it.texture && kind === "listening") it.texture = sleeve(it.title, it.artist);
+    if (it.texture && kind !== "listening") it.look = imageLook(it.texture);
+  }));
+  const before = lists[kind];
   lists[kind] = list;
-  await Promise.all(list.map(async (it) => { it.texture = await texture(it.image); }));
+  if (kind === "listening" && before.length) { LS.from = before; LS.t0 = performance.now(); }
   if (screens[kind]) {
     screens[kind].forEach((m) => m.parent && m.parent.remove(m));
     screens[kind] = list.map(() => (kind === "skell" ? makeScreen(1.6, 0.9, 6, 0.04, edgeSmoke) : makeScreen(1.6, 0.9, 2.2, 0.08)));
-    screens[kind].forEach((m, i) => setScreenTex(m, list[i].texture));
+    screens[kind].forEach((m, i) => setScreenTex(m, list[i].texture, list[i].look));
     if (kind === "skell") { screens.skell.forEach((m) => { skellRig.add(m); m.userData.mat.uniforms.uRim.value = 0.1; }); SK.key = ""; skellUi(); }
   }
 }
 const api = {
-  ignite() { if (!S.ignited) { S.ignited = true; S.introAt = performance.now(); } },
+  ignite() {
+    if (S.ignited) return;
+    S.ignited = true;
+    S.introAt = performance.now();
+    // where the intro's drawing of the mark sits on screen: the chrome emblem takes its exact place, then leaves it
+    const gate = document.getElementById("ignite");
+    const draw = gate && gate.querySelector(".ign-art .m"), cut = gate && gate.querySelector(".ign-art .cut");
+    const r = draw ? draw.getBoundingClientRect() : null;
+    S.fromGate = Boolean(r && r.width > 4 && !gate.classList.contains("quick"));
+    S.rig = r && r.width > 4 ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2, h: r.height } : { cx: innerWidth / 2, cy: innerHeight * 0.44, h: Math.min(innerWidth * 0.84, innerHeight * 0.64) * 0.7 };
+    const c = cut ? cut.getBoundingClientRect() : null;
+    S.rig.lineY = c && c.width > 4 ? c.top + c.height / 2 : S.rig.cy - S.rig.h * 0.1;
+    S.rig.pose = null;
+    S.cues = {};
+    if (window.takeSound) window.takeSound.play("ignite");
+  },
   tint(rgb) { if (rgb) room.uTint.value.setRGB(0.24 + rgb[0] * 0.4, 0.46 + rgb[1] * 0.4, 0.54 + rgb[2] * 0.4); },
   skell: (items) => fill("skell", items),
   playing: (items) => fill("playing", items),

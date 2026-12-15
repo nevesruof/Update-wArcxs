@@ -191,6 +191,8 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 /* ---------- loader */
 .ignite { position: fixed; inset: 0; z-index: 40; background: #000; transition: opacity 1.1s ease 0.2s, visibility 0s linear 1.3s; }
 .ignite.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+/* the choice is made: the buttons and the line of text go at once, the drawing stays to hand over to the chrome */
+.ignite.leaving .ign-ask, .ignite.leaving .ign-line { opacity: 0 !important; transition: opacity 0.22s ease !important; }
 .ign-art { position: absolute; left: 50%; top: 44%; width: min(84vw, 64vh); height: min(84vw, 64vh); transform: translate(-50%, -50%); overflow: visible; }
 .ign-art .g { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; }
 .ign-art .g.c { stroke-dasharray: 0.006 0.006; stroke-dashoffset: 0; opacity: 0; transition: opacity 1.2s; }
@@ -599,6 +601,7 @@ function loadYouTube() {
 }
 
 function applyLevel() {
+  sfx.sync();
   if (manual.audio instanceof HTMLAudioElement) {
     manual.audio.volume = music.volume / 100;
     manual.audio.muted = music.muted;
@@ -619,6 +622,7 @@ function applyLevel() {
 
 function setMuted(muted) {
   music.muted = muted;
+  if (!muted) sfx.unlock();
   try {
     localStorage.setItem("site-muted", muted ? "1" : "0");
   } catch {
@@ -632,8 +636,146 @@ function paintSound() {
   const button = $("sound");
   button.setAttribute("aria-pressed", String(!music.muted));
   button.setAttribute("aria-label", music.muted ? "Turn the sound on" : "Turn the sound off");
+  button.title = music.muted ? "Sound on (M)" : "Sound off (M)";
   button.classList.toggle("playing", music.playing || Boolean(manual.audio && !clip.paused));
 }
+
+/* ---------- sound effects
+   Few and quiet, and only where something on screen would make a sound: the emblem catching the light when the
+   visitor chooses sound, the garage lamps switching on, the command typing itself, the monitor becoming a window
+   and the pass through its glass, a capture sliding forward, a row under the pointer. Synthesised (no files),
+   silent when the visitor chose no sound or muted the page, and paused with the tab. */
+const sfx = (() => {
+  let ctx = null, out = null, verb = null, noise = null, resuming = null;
+  const last = new Map();
+  const level = () => (music.muted ? 0 : 0.55 * Math.sqrt(Math.max(0, music.volume) / 100));
+  function ensure() {
+    if (ctx) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch { return null; }
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.25;
+    out = ctx.createGain();
+    out.gain.value = level();
+    out.connect(comp).connect(ctx.destination);
+    // a small hard room, for the garage
+    verb = ctx.createConvolver();
+    const len = Math.round(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4); }
+    verb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.2;
+    verb.connect(wet).connect(out);
+    return ctx;
+  }
+  function unlock() {
+    const c = ensure();
+    if (c && c.state === "suspended" && !resuming) resuming = c.resume().catch(() => {}).then(() => { resuming = null; });
+  }
+  function sync() { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.06); }
+  document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (level()) ctx.resume().catch(() => {}); });
+  const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
+  const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const filter = (type, f, q = 1) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  function hiss(t, dur) {
+    if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); return s;
+  }
+  function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); return g; }
+  function send(node, pan = 0, wet = 0) {
+    let tail = node, p = null;
+    if (ctx.createStereoPanner) { p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(p); tail = p; }
+    tail.connect(out);
+    if (wet) tail.connect(gain(wet)).connect(verb);
+    return p;
+  }
+  const play1 = (o, t, d) => { o.start(t); o.stop(t + d); };
+  const sounds = {
+    // the visitor chose sound: a low swell under the light that builds on the emblem, air as it sweeps across the chrome
+    ignite(t) {
+      const a = osc("sine", 38), b = osc("triangle", 76);
+      a.frequency.exponentialRampToValueAtTime(58, t + 2.3); b.frequency.setValueAtTime(76, t); b.frequency.exponentialRampToValueAtTime(116, t + 2.3);
+      const lp = filter("lowpass", 160); lp.frequency.setValueAtTime(160, t); lp.frequency.exponentialRampToValueAtTime(900, t + 2.1);
+      const g = gain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 1.7); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.6);
+      a.connect(g); b.connect(gain(0.22)).connect(g); g.connect(lp); send(lp, 0, 0.25);
+      play1(a, t, 3.7); play1(b, t, 3.7);
+      const n = hiss(t + 0.7, 1.7), bp = filter("bandpass", 1800, 1.3);
+      bp.frequency.setValueAtTime(1800, t + 0.7); bp.frequency.exponentialRampToValueAtTime(7200, t + 2.2);
+      const gn = env(gain(), t + 0.7, 0.9, 0.06, 0.9);
+      n.connect(bp).connect(gn);
+      const pan = send(gn, -0.5, 0.35);
+      if (pan) { pan.pan.setValueAtTime(-0.5, t + 0.7); pan.pan.linearRampToValueAtTime(0.5, t + 2.4); }
+    },
+    // the highlight running off the edge of the emblem: a small bell
+    glint(t, o) {
+      [[1568, 0.15, 2.0], [2352, 0.07, 1.5], [3920, 0.03, 0.9]].forEach(([f, peak, d]) => {
+        const c = osc("sine", f), m = osc("sine", f * 1.414), mg = gain(f * 0.7);
+        mg.gain.setValueAtTime(f * 0.7, t); mg.gain.exponentialRampToValueAtTime(1, t + 0.45);
+        m.connect(mg).connect(c.frequency);
+        const g = env(gain(), t, 0.004, peak, d);
+        c.connect(g); send(g, o.pan || 0.25, 0.5);
+        play1(c, t, d + 0.1); play1(m, t, d + 0.1);
+      });
+    },
+    // a garage lamp: the relay, the body of the fitting, and the faint ring as it warms
+    light(t, o) {
+      const pan = o.pan || 0;
+      const n = hiss(t, 0.05), bp = filter("bandpass", 1300 + Math.random() * 700, 2.4);
+      const click = env(gain(), t, 0.001, 0.45, 0.045);
+      n.connect(bp).connect(click); send(click, pan, 0.9);
+      const b = osc("sine", 130); b.frequency.exponentialRampToValueAtTime(52, t + 0.12);
+      const gb = env(gain(), t, 0.002, 0.5, 0.14); b.connect(gb); send(gb, pan, 0.7); play1(b, t, 0.2);
+      const h = osc("sine", 100 * (1 + (o.i || 0) * 0.021));
+      const gh = gain(); gh.gain.setValueAtTime(0.0001, t + 0.02); gh.gain.exponentialRampToValueAtTime(0.04, t + 0.14); gh.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      h.connect(gh); send(gh, pan, 0.3); play1(h, t, 1.2);
+    },
+    // the command typing itself on the monitor
+    key(t) {
+      const n = hiss(t, 0.03), hp = filter("highpass", 2600 + Math.random() * 900);
+      const g = env(gain(), t, 0.0008, 0.16, 0.022); n.connect(hp).connect(g); send(g, (Math.random() - 0.5) * 0.25, 0.25);
+      const b = osc("sine", 330 + Math.random() * 90), gb = env(gain(), t, 0.001, 0.08, 0.03); b.connect(gb); send(gb, 0, 0.1); play1(b, t, 0.06);
+    },
+    // the monitor becoming a window: a low drop, and the glass coming alive
+    screen(t) {
+      const o = osc("sine", 140); o.frequency.exponentialRampToValueAtTime(48, t + 0.5);
+      const g = env(gain(), t, 0.01, 0.4, 0.55); o.connect(g); send(g, 0, 0.5); play1(o, t, 0.7);
+      [1180, 1770, 2360].forEach((f, i) => { const s = osc("sine", f * (1 + (Math.random() - 0.5) * 0.004)); const gs = env(gain(), t + 0.05 + i * 0.03, 0.08, 0.03, 0.9); s.connect(gs); send(gs, (i - 1) * 0.3, 0.5); play1(s, t, 1.25); });
+    },
+    // through the glass
+    through(t) {
+      const n = hiss(t, 1.1), bp = filter("bandpass", 380, 0.9);
+      bp.frequency.setValueAtTime(380, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.35); bp.frequency.exponentialRampToValueAtTime(700, t + 1.0);
+      const g = gain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+      n.connect(bp).connect(g); send(g, 0, 0.6);
+      const s = osc("sine", 220); s.frequency.setValueAtTime(220, t + 0.25); s.frequency.exponentialRampToValueAtTime(110, t + 1.6);
+      const gs = env(gain(), t + 0.25, 0.2, 0.08, 1.2); s.connect(gs); send(gs, 0, 0.6); play1(s, t, 1.8);
+    },
+    // a row of links under the pointer
+    tick(t) { const o = osc("triangle", 1900); const g = env(gain(), t, 0.001, 0.11, 0.03); o.connect(g); send(g, 0, 0.15); play1(o, t, 0.05); },
+    // a capture sliding forward to be looked at, and back into place
+    open(t) { sounds.slide(t, 900, 3200); },
+    close(t) { sounds.slide(t, 3000, 800); },
+    slide(t, f0, f1) {
+      const n = hiss(t, 0.5), bp = filter("bandpass", f0, 3);
+      bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + 0.4);
+      const g = env(gain(), t, 0.12, 0.16, 0.32); n.connect(bp).connect(g); send(g, 0, 0.3);
+    },
+  };
+  function play(name, opts = {}) {
+    if (!sounds[name] || !level() || document.hidden) return;
+    const c = ensure();
+    if (!c) return;
+    // the first sound can be asked for while the context is still waking from the visitor's click
+    if (c.state !== "running") { if (resuming) resuming.then(() => c.state === "running" && play(name, opts)); return; }
+    const now = c.currentTime;
+    const gap = { key: 0.03, tick: 0.05, light: 0.05 }[name] || 0.2;
+    if (now - (last.has(name) ? last.get(name) : -9) < gap) return;
+    last.set(name, now);
+    try { sounds[name](now + (opts.delay || 0), opts); } catch { /* a sound that fails is simply not heard */ }
+  }
+  return { play, unlock, sync };
+})();
+window.takeSound = sfx;
 
 function ensurePlayer() {
   if (music.ready) return music.ready;
@@ -925,6 +1067,7 @@ function startMusic() {
   }, 1000);
   const onGesture = () => {
     unlockClip();
+    if (!music.muted) sfx.unlock();
     retryBlocked();
   };
   ["pointerup", "touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, onGesture, { passive: true }));
@@ -1253,6 +1396,7 @@ function paintDiscord(data) {
   syncSpotify();
   followLyrics(dock.song);
   followCover();
+  if (plays.recent.length || dock.song) composePlays();
   paintNow();
   paintTrack();
   paintContact();
@@ -1309,7 +1453,11 @@ function followCover() {
 }
 
 /* ---------- listening */
-const plays = { items: [], focus: 0 };
+const plays = { items: [], recent: [], focus: 0, sig: "" };
+// Apple Music artwork can be asked for at any size; stats.fm hands out 768 px, the LED wall wants more
+function sharpCover(url) {
+  return /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(url || "") ? url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, "/1200x1200bb.jpg") : url || "";
+}
 async function statsRequest(path, params) {
   const url = new URL(`https://api.stats.fm/api/v1/users/${profile.statsfmId}${path}`);
   Object.entries(params || {}).forEach(([name, value]) => url.searchParams.set(name, value));
@@ -1322,17 +1470,41 @@ async function loadPlays(fallback) {
   try {
     const body = await statsRequest("/streams/recent", { limit: 20 });
     items = (body.items || [])
-      .filter((item) => item.track && item.track.albums && item.track.albums[0] && item.track.albums[0].image)
-      .map((item) => ({ id: String(item.track.id || item.track.name), title: item.track.name, artist: (item.track.artists || []).map((artist) => artist.name).join(", "), image: item.track.albums[0].image, at: Date.parse(item.endTime) || 0 }));
+      .filter((item) => item.track && item.track.name)
+      .map((item) => {
+        const album = (item.track.albums || []).find((entry) => entry && entry.image);
+        return { id: String(item.track.id || item.track.name), title: item.track.name, artist: (item.track.artists || []).map((artist) => artist.name).join(", "), image: album ? sharpCover(album.image) : "", at: Date.parse(item.endTime) || 0 };
+      });
   } catch {
-    items = (fallback || []).filter((song) => song.cover).map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: song.cover, at: song.listenedAt }));
+    items = (fallback || []).map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: sharpCover(song.cover), at: song.listenedAt }));
+    if (!items.length) return;
   }
+  plays.recent = items;
+  composePlays();
+}
+// what the wall shows: the song playing right now (from Discord) first, then the latest plays, each song once
+function composePlays() {
+  const songKey = (title, artist) => `${fold(title)}|${fold(String(artist || "").split(",")[0])}`;
+  const list = [];
   const seen = new Set();
-  items = items.filter((item) => !seen.has(item.id) && seen.add(item.id)).slice(0, 4);
-  if (!items.length) return;
+  if (dock.song && dock.song.title) {
+    list.push({ id: `live:${dock.song.id}`, title: dock.song.title, artist: dock.song.artist, image: dock.song.art, at: Date.now() });
+    seen.add(songKey(dock.song.title, dock.song.artist));
+  }
+  for (const item of plays.recent) {
+    const k = songKey(item.title, item.artist);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    list.push(item);
+  }
+  const items = list.slice(0, 4);
+  const sig = items.map((item) => `${item.title}|${item.image}`).join("\n");
+  if (!items.length || sig === plays.sig) return;
+  plays.sig = sig;
   plays.items = items;
+  plays.focus = Math.min(plays.focus, items.length - 1);
   showSection("listening", true);
-  stageCall("listening", items.map((item) => ({ title: item.title, image: via(item.image) })));
+  stageCall("listening", items.map((item) => ({ title: item.title, artist: item.artist, image: via(item.image) })));
   paintTrack();
   paintContact();
 }
@@ -1346,7 +1518,9 @@ function paintTrack(note) {
   $("trackTitle").setAttribute("aria-label", `${mine ? "Stop" : "Play a preview of"} ${item.title} by ${item.artist}`);
   $("trackArtist").textContent = item.artist;
   $("trackLyric").innerHTML = current && currentLyric() ? `<span>${esc(currentLyric())}</span>` : "";
-  if ($("trackArt").getAttribute("src") !== via(item.image)) $("trackArt").src = via(item.image);
+  const art = via(item.image);
+  if (!art) $("trackArt").removeAttribute("src");
+  else if ($("trackArt").getAttribute("src") !== art) $("trackArt").src = art;
 }
 
 /* ---------- playing */
@@ -1578,6 +1752,8 @@ function setupMenu() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && html.classList.contains("menu-open")) closeMenu();
+    // M switches the sound on and off, like the button in the bar
+    if ((event.key === "m" || event.key === "M") && music.entered && !event.metaKey && !event.ctrlKey && !event.altKey && !/^(input|textarea|select)$/i.test((document.activeElement && document.activeElement.tagName) || "")) setMuted(!music.muted);
   });
 }
 
@@ -1657,6 +1833,7 @@ function runIgnition(onEnter) {
   }
   const go = (sound) => {
     if (gate.classList.contains("leaving")) return;
+    if (sound) sfx.unlock();
     try {
       localStorage.setItem("intro-at", String(Date.now()));
     } catch {
@@ -1719,6 +1896,8 @@ function init() {
   loadActivity();
   setInterval(() => !document.hidden && loadDiscord(), 15000);
   setInterval(() => !document.hidden && loadActivity(), 60000);
+  setInterval(() => !document.hidden && loadPlays(), 90000);
+  $("trackArt").addEventListener("error", () => $("trackArt").removeAttribute("src"));
   document.addEventListener("visibilitychange", () => !document.hidden && loadDiscord());
   runIgnition((sound) => {
     if (sound !== null) setMuted(!sound);
@@ -1726,7 +1905,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js"></script>
+<script type="module" src="/assets/stage.js?v=11"></script>
 <script type="module">import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.1.13/+esm"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>
