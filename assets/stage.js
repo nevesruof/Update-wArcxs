@@ -106,7 +106,7 @@ const studio = (() => { const env = new THREE.Scene(); softboxes(env); return pm
 const R = 10, COLS = 46, ROWH = 0.95;
 const room = {
   uTime: { value: 0 }, uLit: { value: 0 }, uImg: { value: 0 }, uCover: { value: 0 }, uSwap: { value: 0 }, uType: { value: 1 }, uTypeMix: { value: 0 },
-  uBright: { value: 1 }, uFlicker: { value: 1 }, uGrid: { value: 0 }, uScroll: { value: 0 }, uBigW: { value: 3 }, uWave: { value: 2 },
+  uBright: { value: 1 }, uFlicker: { value: 1 }, uGrid: { value: 0 }, uScroll: { value: 0 }, uWave: { value: 2 },
   uTint: { value: new THREE.Color(0.4, 0.76, 0.9) },
   tType: { value: null }, tType2: { value: null }, tImg: { value: blank }, tImgB: { value: blank },
 };
@@ -116,7 +116,7 @@ const roomMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
     precision highp float;
-    uniform float uTime, uLit, uImg, uCover, uSwap, uType, uTypeMix, uBright, uFlicker, uGrid, uScroll, uBigW, uWave;
+    uniform float uTime, uLit, uImg, uCover, uSwap, uType, uTypeMix, uBright, uFlicker, uGrid, uScroll, uWave;
     uniform vec3 uTint; uniform sampler2D tType, tType2, tImg, tImgB; varying vec3 vPos;
     #define PI 3.14159265
     const float COLS = ${COLS.toFixed(1)}; const float ROWH = ${ROWH.toFixed(3)};
@@ -160,10 +160,9 @@ const roomMat = new THREE.ShaderMaterial({
       vec3 img = pick(clamp(vec2(c.x/13.0 + 0.5, 0.5 + wy/8.0), 0.02, 0.98), 4.0, sw);
       img = pow(img, vec3(1.25))*(0.45+0.6*h1)*mesh*moire*0.55*horizon*(0.35+0.65*exp(-th*th*2.5));
 
-      // LED wall: one huge sharp cover in the centre, square and on whole panels, full covers on the outer panels
-      float bigH = uBigW*(2.0*PI*${R.toFixed(1)}/COLS);
-      vec2 big = vec2(g.x/(2.0*uBigW) + 0.5, wy/(2.0*bigH) + 0.5);
-      float inBig = step(abs(g.x), uBigW)*step(abs(wy), bigH);
+      // LED wall: one huge sharp cover across the centre, full covers on the outer panels
+      vec2 big = vec2(g.x/11.0 + 0.5, wy/9.4 + 0.5);
+      float inBig = step(abs(g.x), 5.5)*step(abs(wy), 4.7);
       vec2 small = (f - 0.5)*vec2(1.0, 1.0/1.4*sz/sz) + 0.5;
       vec3 cov = mix(pick(clamp(small, 0.0, 1.0), 0.5, sw)*0.42, pick(clamp(big, 0.0, 1.0), 0.0, sw)*1.05, inBig);
       cov = pow(cov, vec3(1.05))*mesh*(0.92 + 0.08*moire)*(0.8 + 0.4*h1*(1.0-inBig))*horizon*(0.6 + 0.5*exp(-th*th*1.2))*1.15;
@@ -706,21 +705,33 @@ function resize() {
 }
 
 /* ================================================================ scene evaluation */
-let house = null, houseLoading = false, pendingRows = null;
+let house = null, houseLoading = false, pendingRows = null, carBytes = null, roomModule = null;
+// the car's file (the heaviest thing on the page) is fetched during the entrance, while the network is idle, so the
+// download runs alongside everything the garage needs instead of after it
+function prefetchCar() {
+  if (carBytes) return carBytes;
+  const base = document.querySelector('meta[name="take-assets"]')?.content || "/assets/";
+  const file = document.querySelector('meta[name="take-car"]')?.content || "car.glb";
+  carBytes = fetch(base + file).then((r) => (r.ok ? (/\.txt$/.test(file) ? r.text() : r.arrayBuffer()) : null)).catch(() => null);
+  // the garage's code (and the loaders it imports) comes down at the same time; it only runs once the entrance is over
+  if (!roomModule) roomModule = import("./room.js?v=12");
+  return carBytes;
+}
 function loadHouse() {
   if (house || houseLoading || !mark.children[0]) return;
   houseLoading = true;
   const base = document.querySelector('meta[name="take-assets"]')?.content || "/assets/";
   const carFile = document.querySelector('meta[name="take-car"]')?.content || "car.glb";
   const profile = window.takeProfile || {};
-  import("./room.js?v=11").then(({ createRoom }) => {
+  if (!roomModule) roomModule = import("./room.js?v=12");
+  roomModule.then(({ createRoom }) => {
     const links = [...(profile.links || []), ...(profile.mail ? [{ label: "mail", handle: profile.mail, href: `mailto:${profile.mail}` }] : [])];
     house = createRoom({
       renderer, coarse, software, calm, markGeometry: mark.children[0].geometry, links, rows: pendingRows || links, mail: profile.mail, timezone: profile.timezone, place: profile.place,
-      onLetter: () => document.getElementById("letterOpen")?.click(), carUrl: base + carFile, cue: (name, o) => window.takeSound && window.takeSound.play(name, o), skellImage: (profile.project && profile.project.visuals && profile.project.visuals[1]) || "",
+      onLetter: () => document.getElementById("letterOpen")?.click(), carUrl: base + carFile, carData: prefetchCar(), cue: (name, o) => window.takeSound && window.takeSound.play(name, o), skellImage: (profile.project && profile.project.visuals && profile.project.visuals[1]) || "",
     });
     house.resize(innerWidth, innerHeight);
-  }).catch((e) => { houseLoading = false; console.warn("room", e); });
+  }).catch((e) => { houseLoading = false; roomModule = null; console.warn("room", e); });
 }
 const INTRO_MS = 3600;
 const S = { intro: 0, introAt: 0, ignited: false, pulse: 0, rig: null, fromGate: false, cues: {}, drag: { x: 0, y: 0, vx: 0, vy: 0, on: false, px: 0, py: 0 }, pointer: { x: 0, y: 0, tx: 0, ty: 0 } };
@@ -808,7 +819,7 @@ function evaluate(flow) {
   } else if (name === "listening") {
     st.markVis = 0;
     const count = Math.max(1, lists.listening.length);
-    const pos = clamp(p * 1.15 - 0.05) * (count - 1 + 0.001);
+    const pos = clamp(p * 1.18 - 0.05) * (count - 1 + 0.001);
     st.room = { ...st.room, type: 0, cover: 1 - band(p, 0.86, 0.98), flicker: 1, swap: ease(clamp((pos % 1 - 0.35) / 0.5)), bright: 1 - band(p, 0.9, 1), src: "listening", index: Math.floor(pos) };
     st.camZ = 3.6 - p * 0.5;
     st.camY = 0.1 + (p - 0.5) * 0.25;
@@ -880,7 +891,6 @@ function apply(st, t) {
   room.uBright.value = r.bright * (R0 ? ease(clamp((t1 - 0.7) / 0.75)) : S.ignited || calm ? 1 : 0.0); room.uGrid.value = r.grid;
   room.uWave.value = R0 ? clamp((t1 - 1.05) / 1.6) * 1.45 : 2; room.uFlicker.value = r.flicker; room.uTime.value = t;
   room.uScroll.value = ((window.takeScroll ? window.takeScroll.y : 0) / innerHeight) * 0.35;
-  room.uBigW.value = n ? 2 : 3;
   setRoomSource(st);
 
   // chrome mark: at the start of the entrance it is the drawing (same place, facing the visitor, white-hot); it cools
@@ -1053,7 +1063,10 @@ function apply(st, t) {
   if (mark.visible) updateEnv(false);
   // once the car is in, the garage gets itself ready in the background (see room.js: warm)
   if (house && house.ready && !house.warming) { house.warming = true; house.warm(mixPass.c); }
-  if (!house && (window.takeScroll && ["playing", "playingOut", "break", "build", "listening", "room", "links"].includes(window.takeScroll.name) || performance.now() - S.introAt > 9000 && S.ignited)) loadHouse();
+  // the garage (room, car, monitor) starts loading in the background as soon as the entrance is over, so it is ready
+  // long before the visitor scrolls there; reaching a later section first also starts it
+  if (S.ignited && !carBytes && performance.now() - S.introAt > 1500) prefetchCar();
+  if (!house && (window.takeScroll && ["playing", "playingOut", "break", "build", "listening", "room", "links"].includes(window.takeScroll.name) || S.ignited && performance.now() - S.introAt > INTRO_MS + 600)) loadHouse();
 }
 
 /* ================================================================ Skell: inspecting a capture

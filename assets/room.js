@@ -185,7 +185,7 @@ function canvasTex(w, h, draw) {
    createRoom
    ===================================================================== */
 const TUNE = { key: 46, rim: 34, logo: 14, pool: 0.08, paint: 0.25, paintMetal: 0.72, paintRough: 0.34, carEnv: 0.85, plinthWhite: 0.46, dimWhite: 0.42 };
-export function createRoom({ renderer, coarse, software, calm, markGeometry, links, rows, mail, timezone, place, onLetter, carUrl, skellImage, cue = () => {} }) {
+export function createRoom({ renderer, coarse, software, calm, markGeometry, links, rows, mail, timezone, place, onLetter, carUrl, carData = null, skellImage, cue = () => {} }) {
   const lite = coarse || software;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
@@ -450,19 +450,21 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const shadowBox = new THREE.Vector4(0.1, -0.6, 3.2, 5.6);
   floor.material.uniforms.tShadow.value = shadowRT.texture;
   floor.material.uniforms.uShadowBox.value.copy(shadowBox);
-  let carReady = false;
+  let carReady = false, carReadyAt = 0;
   const minis = [];
   async function loadCar() {
     const loader = new GLTFLoader();
-    if (MeshoptDecoder.useWorkers) MeshoptDecoder.useWorkers(2);
     loader.setMeshoptDecoder(MeshoptDecoder);
     let gltf;
+    // the file may already be on its way (fetched during the entrance); otherwise it is fetched now
+    const early = carData ? await carData : null;
     if (/\.txt$/.test(carUrl)) {
-      const raw = atob((await (await fetch(carUrl)).text()).trim());
+      const raw = atob((typeof early === "string" ? early : await (await fetch(carUrl)).text()).trim());
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
       gltf = await loader.parseAsync(bytes.buffer, "");
-    } else gltf = await loader.loadAsync(carUrl);
+    } else if (early instanceof ArrayBuffer) gltf = await loader.parseAsync(early, carUrl.replace(/[^/]*$/, ""));
+    else gltf = await loader.loadAsync(carUrl);
     const model = gltf.scene;
     model.traverse((o) => {
       if (!o.isMesh) return;
@@ -506,6 +508,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     });
     bakeContactShadow(model);
     carReady = true;
+    carReadyAt = performance.now();
   }
   function bakeContactShadow(model) {
     const cam = new THREE.OrthographicCamera(-shadowBox.z / 2, shadowBox.z / 2, shadowBox.w / 2, -shadowBox.w / 2, 0, 3);
@@ -790,7 +793,8 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     const par = calm ? 0 : 1;
     if (seg === "room") {
       lastT = t;
-      lightsAt(p, t, sm(clamp01((p - 0.1) / 0.14)) * (1 - sm(clamp01((p - 0.8) / 0.2))), Math.abs(p - lastP) < 0.08);
+      const wait = carReady ? clamp01((performance.now() - carReadyAt) / 1400) : 0;
+      lightsAt(Math.min(p, 0.02 + wait * 0.3), t, sm(clamp01((p - 0.1) / 0.14)) * (1 - sm(clamp01((p - 0.8) / 0.2))), Math.abs(p - lastP) < 0.08);
       lastP = p;
       placeCam(camAt(roomKeys(narrow), p), pointer, par * (1 - sm(clamp01((p - 0.9) / 0.1))));
       setTyped("");
