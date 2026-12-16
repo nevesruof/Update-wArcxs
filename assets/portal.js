@@ -1,14 +1,6 @@
 import * as THREE from "https://esm.sh/three@0.170.0";
 import { Reflector } from "https://esm.sh/three@0.170.0/examples/jsm/objects/Reflector.js";
 
-/* =====================================================================
-   The space inside the monitor.
-   Its frame is the monitor glass: z = 0 is the glass, the viewer is on
-   +z, the space is on -z, one screen unit = K metres in here. Seen from
-   the room it is drawn through the glass (a portal), so the terminal on
-   the screen and this space are the same thing at two distances.
-   ===================================================================== */
-
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
 const FLOOR = -(GLASS.h * K) / 2;
@@ -18,7 +10,6 @@ export const CMD = "cd ./links";
 const TERM = { x: 44, header: 62, first: 112, step: 44, font: `500 30px ${MONO}` };
 const promptBase = (n) => TERM.first + n * TERM.step + 10;
 
-/* the monitor's own canvas: the room draws it, the space copies it line by line */
 export function drawTerminal(g, c, links, hover = -1, typed = "") {
   g.fillStyle = "#07090b";
   g.fillRect(0, 0, c.width, c.height);
@@ -49,20 +40,18 @@ function canvas(w, h) {
   return c;
 }
 
-/* ------------------------------------------------------------------ materials */
-const rowVert = /* glsl */ `
+const rowVert = `
   uniform float uCurve, uR;
   varying vec2 vUv; varying vec3 vWorld;
   void main(){
     vUv = uv;
     vec4 w = modelMatrix*vec4(position, 1.0);
-    // bend the row around the visitor, like a curved screen
     float x = w.x;
     w.z += uCurve*(uR - sqrt(max(uR*uR - x*x, 0.0)));
     vWorld = w.xyz;
     gl_Position = projectionMatrix*viewMatrix*w;
   }`;
-const rowFrag = /* glsl */ `
+const rowFrag = `
   uniform sampler2D tMap; uniform float uOpacity, uBar, uFloor, uMirror; uniform vec3 uAccent;
   varying vec2 vUv; varying vec3 vWorld;
   void main(){
@@ -86,10 +75,10 @@ function rowMaterial(tex, R) {
 const FloorShader = {
   name: "LinksFloor",
   uniforms: { color: { value: new THREE.Color(1, 1, 1) }, tDiffuse: { value: null }, textureMatrix: { value: null }, uCam: { value: new THREE.Vector3() }, uPool: { value: new THREE.Vector2(0, -56) }, uReflect: { value: 1 } },
-  vertexShader: /* glsl */ `
+  vertexShader: `
     uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vWorld;
     void main(){ vUv = textureMatrix*vec4(position, 1.0); vWorld = (modelMatrix*vec4(position,1.0)).xyz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-  fragmentShader: /* glsl */ `
+  fragmentShader: `
     uniform sampler2D tDiffuse; uniform vec3 uCam; uniform vec2 uPool; uniform float uReflect; varying vec4 vUv; varying vec3 vWorld;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
     void main(){
@@ -103,7 +92,6 @@ const FloorShader = {
       r += texture2DProj(tDiffuse, vUv + vec4((j + vec2(0.0, 0.009))*vUv.w, 0.0, 0.0)).rgb*0.16;
       r += texture2DProj(tDiffuse, vUv + vec4((j - vec2(0.0, 0.009))*vUv.w, 0.0, 0.0)).rgb*0.16;
       float d = length(vWorld.xz - uCam.xz);
-      // a soft pool of light on the black glass in front of the list
       float pool = exp(-dot(vWorld.xz - uPool, vWorld.xz - uPool)/90.0);
       vec3 col = vec3(0.0035) + vec3(0.016, 0.017, 0.019)*pool + r*(0.22 + 0.5*fres)*uReflect;
       col *= exp(-d*0.03);
@@ -111,8 +99,7 @@ const FloorShader = {
     }`,
 };
 
-/* the far wall: a curved field of dark LED panels, the same language as the first room */
-const wallFrag = /* glsl */ `
+const wallFrag = `
   uniform float uTime, uGlow, uHoverY, uHover, uCalm; varying vec2 vUv; varying vec3 vWorld;
   float h(vec2 p){ return fract(sin(dot(p, vec2(41.31, 289.17)))*15731.743); }
   void main(){
@@ -130,14 +117,12 @@ const wallFrag = /* glsl */ `
     float pulse = exp(-pow(fract(uTime*0.035 + h(vec2(cell.y, 1.0))*0.3) - vUv.x, 2.0)*900.0)*0.025*(1.0 - uCalm);
     level += pulse;
     level += uHover*0.05*exp(-pow((vWorld.y - uHoverY)/1.6, 2.0))*exp(-pow((vUv.x - 0.5)/0.12, 2.0));
-    // the wall sinks into darkness at its foot, so no horizon line ever runs through the text
     level *= smoothstep(0.04, 0.3, vUv.y)*mix(1.0, 0.45, vUv.y);
     vec3 col = vec3(0.86, 0.9, 0.96)*level*seam;
     gl_FragColor = vec4(col*uGlow, 1.0);
   }`;
 
-/* ------------------------------------------------------------------ the space */
-export function createLinks({ lite, calm, renderer }) {
+export function createLinks({ lite, calm }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 600);
@@ -148,16 +133,13 @@ export function createLinks({ lite, calm, renderer }) {
   let typed = "";
   let narrow = false;
   let hover = -1;
-  const groups = []; // one per line: header, links…, prompt
   let finalCam = { pos: new THREE.Vector3(0, 2.6, -7), look: new THREE.Vector3(0, 2.3, ZL), fov: 36 };
 
-  // the terminal's black, behind the flat lines: it is the screen until the space opens
   const termBg = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w * K, GLASS.h * K), new THREE.MeshBasicMaterial({ color: new THREE.Color("#07090b").multiplyScalar(1.3), transparent: true, depthWrite: false }));
   termBg.position.z = -0.03;
   termBg.renderOrder = -1;
   scene.add(termBg);
 
-  // floor: black glass, starting at the lower edge of the screen
   let floor;
   if (!lite) {
     floor = new Reflector(new THREE.PlaneGeometry(220, 220), { textureWidth: 512, textureHeight: 512, clipBias: 0.002, shader: FloorShader });
@@ -168,7 +150,6 @@ export function createLinks({ lite, calm, renderer }) {
   floor.position.set(0, FLOOR, -100);
   scene.add(floor);
 
-  // the far wall
   const wallMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uGlow: { value: 1 }, uHoverY: { value: 0 }, uHover: { value: 0 }, uCalm: { value: calm ? 1 : 0 } },
     vertexShader: `varying vec2 vUv; varying vec3 vWorld; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vWorld = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
@@ -179,7 +160,6 @@ export function createLinks({ lite, calm, renderer }) {
   wall.position.set(0, FLOOR + WH / 2, ZL + 4);
   scene.add(wall);
 
-  // pixels in the air: what is left of the glass after passing through it
   const N = lite ? 380 : 900;
   const pos = new Float32Array(N * 3), seed = new Float32Array(N);
   for (let i = 0; i < N; i++) {
@@ -194,11 +174,11 @@ export function createLinks({ lite, calm, renderer }) {
   dustGeo.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
   const dustMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uPx: { value: 1 } },
-    vertexShader: /* glsl */ `
+    vertexShader: `
       attribute float seed; uniform float uTime, uPx; varying float vSeed;
       void main(){ vSeed = seed; vec4 mv = modelViewMatrix*vec4(position + vec3(0.0, sin(uTime*0.2 + seed*30.0)*0.06, 0.0), 1.0);
         gl_PointSize = clamp((0.035 + seed*0.05)*uPx/max(-mv.z, 0.01), 1.0, 24.0); gl_Position = projectionMatrix*mv; }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: `
       uniform float uTime, uAmount; varying float vSeed;
       void main(){ vec2 q = abs(gl_PointCoord - 0.5); if (max(q.x, q.y) > 0.42) discard;
         float tw = 0.55 + 0.45*sin(uTime*(0.6 + vSeed*1.4) + vSeed*60.0);
@@ -210,11 +190,10 @@ export function createLinks({ lite, calm, renderer }) {
   dust.frustumCulled = false;
   scene.add(dust);
 
-  // the glass itself, as the first layer of the space: stripes of red, green and blue that only resolve up close
   const glassLayer = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w * K, GLASS.h * K), new THREE.ShaderMaterial({
     uniforms: { uOn: { value: 1 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
+    fragmentShader: `
       uniform float uOn; varying vec2 vUv;
       void main(){
         vec2 cell = vUv*vec2(360.0, 164.0);
@@ -233,7 +212,6 @@ export function createLinks({ lite, calm, renderer }) {
   glassLayer.renderOrder = 10;
   glassLayer.visible = !calm;
   scene.add(glassLayer);
-  // and the faint glow of its backlight, which shows even where the screen is black
   const glowMat = glassLayer.material.clone();
   glowMat.fragmentShader = glowMat.fragmentShader.replace("gl_FragColor = vec4(mix(vec3(1.0), m*3.4 + 0.02, vis), 1.0);", "gl_FragColor = vec4(m*0.026*vis, 1.0);");
   glowMat.blending = THREE.AdditiveBlending;
@@ -242,12 +220,9 @@ export function createLinks({ lite, calm, renderer }) {
   glassGlow.renderOrder = 11;
   scene.add(glassGlow);
 
-  // the cursor at the end of the last line
   const cursor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 0.36, 0.12).multiplyScalar(2.2), transparent: true, depthWrite: false }));
   scene.add(cursor);
 
-  /* ---------------- lines */
-  // a flat copy of a terminal line (exactly what the monitor shows) and the full row it becomes
   const SLICE = { h: 44, base: 32 };
   function sliceTexture(draw) {
     const c = canvas(GLASS.cw, SLICE.h);
@@ -290,7 +265,6 @@ export function createLinks({ lite, calm, renderer }) {
     return line;
   }
 
-  // full rows are drawn as masks: red = primary, green = secondary, blue = live accent
   const ROW = { d: { W: 2400, H: 200, h: 1, small: 0.5 }, n: { W: 1400, H: 270, h: 1.3, small: 0.42 } };
   const rowSpec = () => (narrow ? ROW.n : ROW.d);
   const rowWidth = () => rowSpec().h * (rowSpec().W / rowSpec().H);
@@ -372,7 +346,6 @@ export function createLinks({ lite, calm, renderer }) {
     layout(narrow, camera.aspect);
   }
 
-  /* ---------------- final arrangement */
   function layout(isNarrow, aspect) {
     const changed = isNarrow !== narrow;
     narrow = isNarrow;
@@ -405,22 +378,16 @@ export function createLinks({ lite, calm, renderer }) {
     if (floor.material.uniforms && floor.material.uniforms.uPool) floor.material.uniforms.uPool.value.set(0, ZL + 4);
   }
 
-  /* ---------------- per frame
-     reveal: 0 the lines lie flat on the glass, 1 they stand in the space
-     space:  0 the terminal's black hides the space, 1 it is open
-     here:   0 seen from the room, 1 the visitor is inside */
   const tmp = new THREE.Vector3();
-  function pose({ reveal, space, here, t, dt, pointer = { x: 0, y: 0 } }) {
+  function pose({ reveal, space, here, t, dt }) {
     termBg.material.opacity = 1 - sm(clamp01(space));
     termBg.visible = termBg.material.opacity > 0.002;
     const n = lines.length;
     lines.forEach((l, i) => {
       const k = ease(clamp01((reveal * (1 + n * 0.06) - i * 0.06)));
-      // flat: group scaled so the full row has the height of a terminal line
       const gFlat = flatH / l.size.y;
       const s = THREE.MathUtils.lerp(gFlat, 1, k);
       tmp.lerpVectors(l.flatPos, l.finalPos, k);
-      // lines fall back in an arc, and stand at different depths until the visitor reaches them
       tmp.z -= Math.sin(k * Math.PI) * 6;
       tmp.y += Math.sin(k * Math.PI) * 0.6 * (i / n - 0.5);
       tmp.z += (i - (n - 1) / 2) * 2.6 * k * (1 - sm(clamp01(here * 1.1)));
@@ -435,12 +402,10 @@ export function createLinks({ lite, calm, renderer }) {
       const u = l.mesh.material.uniforms;
       u.uOpacity.value = fu;
       u.uCurve.value = sm(k) * (calm ? 0 : 1);
-      // hover: the selection bar of the terminal, at the size of the room
       const want = here > 0.98 && l.kind === "row" && l.index === hover ? 1 : 0;
       l.bar += (want - l.bar) * Math.min(1, dt * (want ? 9 : 12));
       if (calm) l.bar = want;
       u.uBar.value = l.bar < 0.002 ? 0 : l.bar * 1.002;
-      // mirror on the black floor
       const m = l.mirror;
       m.position.set(l.group.position.x, 2 * FLOOR - l.group.position.y, l.group.position.z);
       m.scale.set(l.size.x * s, -l.size.y * s, 1);
@@ -448,7 +413,6 @@ export function createLinks({ lite, calm, renderer }) {
       const mu = m.material.uniforms;
       mu.uOpacity.value = fu; mu.uBar.value = u.uBar.value; mu.uCurve.value = u.uCurve.value;
     });
-    // the cursor blinks at the end of the prompt
     const pl = lines[lines.length - 1];
     if (pl) {
       const k = ease(clamp01(reveal * (1 + n * 0.06) - (n - 1) * 0.06));
@@ -485,7 +449,6 @@ export function createLinks({ lite, calm, renderer }) {
     if (pl) pl.slice.userData.draw();
   }
   function setHover(i) { hover = i; }
-  // screen rectangles of the rows, for the real links laid over them
   const corner = new THREE.Vector3();
   function rects(w, h) {
     return lines.filter((l) => l.kind === "row").map((l) => {

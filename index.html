@@ -15,6 +15,8 @@
 <meta name="take-car" content="car.glb">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://esm.sh" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Michroma&display=swap" rel="stylesheet">
@@ -54,7 +56,6 @@ html.stage-off .fallback-art { display: block; position: absolute; left: var(--e
 html.stage-off .fallback-art.square { aspect-ratio: 1; max-width: 360px; }
 html.stage-off .fallback-art:not([src]) { display: none; }
 
-/* ---------- header */
 .bar { position: fixed; z-index: 20; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: calc(var(--edge) * 0.85 + env(safe-area-inset-top)) var(--edge) 0; pointer-events: none; transition: color 0.5s; }
 .bar > * { pointer-events: auto; }
 .brand { display: flex; align-items: center; gap: 10px; }
@@ -74,7 +75,6 @@ html.menu-open .menu-btn i:nth-child(3) { transform: translateY(-6.5px) rotate(-
 @keyframes eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
 html.light .bar, html.light .progress { color: #0b0c0d; }
 
-/* ---------- menu */
 .menu { position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: grid; align-content: center; padding: 0 var(--edge); gap: 48px; opacity: 0; transition: opacity 0.4s; }
 html.menu-open .menu { opacity: 1; }
 .menu-main { list-style: none; }
@@ -83,19 +83,16 @@ html.menu-open .menu { opacity: 1; }
 .menu-links { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 13px; color: var(--dim); }
 .menu-links a:hover { color: var(--ink); }
 
-/* ---------- progress */
 .progress { position: fixed; z-index: 10; right: calc(var(--edge) * 0.5); top: 50%; height: 22vh; width: 1px; transform: translateY(-50%); background: currentColor; opacity: 0.25; color: var(--ink); }
 .progress i { position: absolute; left: -1px; width: 3px; top: 0; height: 14%; background: currentColor; transform: translateY(calc(var(--prog, 0) * 614%)); opacity: 1; }
 html.on-top .progress { opacity: 0; }
 
-/* ---------- flow */
 main { position: relative; z-index: 2; pointer-events: none; }
 main [data-ui], main a, main button { pointer-events: auto; }
 section { position: relative; height: calc(var(--vh) * 100); }
 .pin { position: fixed; inset: 0; overflow: hidden; visibility: hidden; transition: visibility 0s linear 0.8s; }
 section[data-in] .pin { visibility: visible; transition-delay: 0s; }
 
-/* ---------- kv */
 .now-block { position: absolute; left: var(--edge); bottom: calc(var(--edge) * 1.5 + env(safe-area-inset-bottom)); width: min(420px, calc(100% - var(--edge) * 3)); transition: opacity 0.6s, transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1); }
 .kv:not([data-in]) .now-block, html:not(.entered) .now-block { opacity: 0; transform: translateY(14px); }
 .me { display: grid; grid-template-columns: 46px 1fr; gap: 13px; align-items: center; }
@@ -120,7 +117,6 @@ section[data-in] .pin { visibility: visible; transition-delay: 0s; }
 @keyframes drip { 0% { transform: scaleY(0); transform-origin: top; } 50% { transform: scaleY(1); transform-origin: top; } 51% { transform-origin: bottom; } 100% { transform: scaleY(0); transform-origin: bottom; } }
 .kv:not([data-in]) .explore, html:not(.entered) .explore { opacity: 0; }
 
-/* ---------- captions (works / services) */
 .cap { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) * 1.5 + env(safe-area-inset-bottom)); max-width: 520px; transition: opacity 0.5s, transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1); }
 section:not([data-in]) .cap { opacity: 0; transform: translateY(16px); }
 .cap-top { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; }
@@ -130,31 +126,24 @@ section:not([data-in]) .cap { opacity: 0; transform: translateY(16px); }
 .cap h2 { font-weight: 400; font-size: clamp(26px, 7vw, 44px); line-height: 1.08; letter-spacing: -0.01em; }
 .cap .sub { font-size: 12px; color: var(--dim); margin-top: 8px; letter-spacing: 0.06em; }
 .cap .sub:empty { display: none; }
-.kicker { display: none; font-size: 11px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; margin-bottom: 14px; }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .tags li { font-size: 12px; border: 1px solid var(--line); padding: 4px 10px; border-radius: 3px; letter-spacing: 0.02em; }
 .tags:empty { display: none; }
 .more { display: inline-flex; margin-top: 18px; font-size: 12px; letter-spacing: 0.08em; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
 .lyric { font-size: 14px; color: var(--ink); margin-top: 14px; min-height: 1.4em; opacity: 0.85; transition: opacity 0.4s; }
 .lyric:empty { display: none; }
-.acts { display: flex; gap: 8px; margin-top: 18px; }
-.act { font-size: 12px; border: 1px solid var(--line); padding: 7px 14px; border-radius: 3px; letter-spacing: 0.04em; transition: background 0.3s, color 0.3s; }
-.act:hover { background: var(--ink); color: #000; }
 
-/* ---------- skell */
 .skell-name { position: absolute; left: var(--edge); bottom: calc(var(--edge) * 1.6 + env(safe-area-inset-bottom)); font-family: var(--brand); font-weight: 400; font-size: clamp(40px, 11.5vw, 150px); line-height: 1.02; letter-spacing: 0.02em; transition: opacity 0.6s, transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1), filter 0.6s; }
 .skell:not([data-in]) .skell-name, .skell:not([data-phase="a"]) .skell-name { opacity: 0; transform: translateY(18px); filter: blur(6px); }
 .skell .skell-cap { max-width: min(520px, 44vw); transition: opacity 0.5s, transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1); }
 @media (max-aspect-ratio: 19/20) { .skell .skell-cap { max-width: 520px; } }
 .skell[data-phase="a"] .skell-cap { opacity: 0; transform: translateY(16px); }
 html.skell-focus .skell .skell-cap { opacity: 0; transform: translateY(10px); pointer-events: none; }
-/* tags as plain text: no boxes, nothing that reads as a card */
 .skell .tags { gap: 0; }
 .skell .tags li { border: 0; padding: 0; border-radius: 0; color: var(--dim); }
 .skell .tags li + li::before { content: "/"; margin: 0 10px; color: rgba(241, 243, 244, 0.28); }
 .inspect { display: inline-block; margin-top: 18px; font-size: 12px; letter-spacing: 0.06em; color: var(--ink); opacity: 0.8; transition: opacity 0.3s, transform 0.3s; }
 .inspect:hover, .inspect:focus-visible { opacity: 1; transform: translateX(3px); }
-/* inspecting a capture: three quiet controls, no frame */
 .skell-view { position: absolute; left: 50%; bottom: calc(var(--edge) * 1.1 + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 22px; font-size: 12px; letter-spacing: 0.08em; color: var(--dim); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity 0.5s, transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1); white-space: nowrap; }
 html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .skell-view button { color: var(--ink); padding: 8px 6px; font-size: 13px; opacity: 0.8; transition: opacity 0.3s; }
@@ -163,7 +152,6 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 .skell-view .close { margin-left: 14px; font-size: 12px; letter-spacing: 0.06em; color: var(--dim); }
 .lede { font-size: 15px; line-height: 1.55; color: var(--dim); margin-top: 10px; max-width: 38ch; }
 
-/* ---------- listening */
 .listen-cap h2 { font-weight: 300; font-size: clamp(38px, 10.5vw, 108px); line-height: 1; letter-spacing: -0.025em; cursor: pointer; transition: color 0.3s; overflow-wrap: anywhere; }
 .listen-cap h2:hover { color: #fff; text-shadow: 0 0 24px rgba(255, 255, 255, 0.25); }
 .listen-cap { max-width: 900px; }
@@ -171,7 +159,6 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 .lyric-big span { background: #050505; padding: 0.04em 0.22em 0.08em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .listen:not([data-in]) .lyric-big { opacity: 0; }
 
-/* ---------- statements (light world) */
 .statement .say { position: absolute; left: var(--edge); top: 58%; transform: translateY(calc((0.5 - var(--sp, 0.5)) * 8vh)); color: #fff; font-weight: 600; font-size: clamp(28px, 7.4vw, 66px); line-height: 1.12; letter-spacing: -0.012em; }
 .statement.right .say { left: auto; right: var(--edge); text-align: right; }
 .say span { display: inline-block; background: #050505; padding: 0.02em 0.22em 0.07em; margin-bottom: 0.14em; transform-origin: left; transition: clip-path 0.7s cubic-bezier(0.6, 0, 0.1, 1); clip-path: inset(0 100% 0 0); }
@@ -179,7 +166,6 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 .statement[data-in] .say span { clip-path: inset(0 0 0 0); }
 .statement[data-in] .say span + br + span { transition-delay: 0.12s; }
 
-/* ---------- contact */
 .foot { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) * 1.2 + env(safe-area-inset-bottom)); display: grid; gap: 26px; transition: opacity 0.6s, transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1); }
 .contact:not([data-in]) .foot { opacity: 0; transform: translateY(18px); }
 .mail { font-size: clamp(20px, 5vw, 34px); font-weight: 400; letter-spacing: -0.01em; width: max-content; max-width: 100%; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
@@ -188,10 +174,8 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 .links a:hover, .pages a:hover, .pages button:hover { color: var(--ink); }
 .base { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); letter-spacing: 0.06em; border-top: 1px solid rgba(241, 243, 244, 0.14); padding-top: 14px; }
 
-/* ---------- loader */
 .ignite { position: fixed; inset: 0; z-index: 40; background: #000; transition: opacity 1.1s ease 0.2s, visibility 0s linear 1.3s; }
 .ignite.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
-/* the choice is made: the buttons and the line of text go at once, the drawing stays to hand over to the chrome */
 .ignite.leaving .ign-ask, .ignite.leaving .ign-line { opacity: 0 !important; transition: opacity 0.22s ease !important; }
 .ign-art { position: absolute; left: 50%; top: 44%; width: min(84vw, 64vh); height: min(84vw, 64vh); transform: translate(-50%, -50%); overflow: visible; }
 .ign-art .g { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; }
@@ -215,7 +199,6 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 .ign-ask #igniteOn { background: var(--ink); color: #000; border-color: var(--ink); }
 .ignite.quick { transition-duration: 0.01s; }
 
-/* ---------- the room */
 .room-fallback { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 html.stage-off .room-fallback { position: absolute; width: auto; height: auto; clip: auto; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) * 1.4); display: grid; gap: 24px; }
 .room-fallback .links, .room-fallback .pages { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 13px; }
@@ -227,7 +210,6 @@ html.stage-off .room-fallback { position: absolute; width: auto; height: auto; c
 .room:not([data-in]) .credit { opacity: 0; }
 html.in-room .bar, html.in-room .progress { mix-blend-mode: difference; color: #fff; }
 html.pointing, html.pointing * { cursor: pointer; }
-/* ---------- inside the monitor: real links laid over the rows drawn in the space */
 .dive-links { position: absolute; inset: 0; pointer-events: none; }
 .dive-links a { position: absolute; left: 0; top: 0; display: block; color: transparent; font-size: 1px; line-height: 1; overflow: hidden; white-space: nowrap; border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
 .dive-links:not(.placed) a { visibility: hidden; }
@@ -242,7 +224,6 @@ html.stage-off .dive-links, html.stage-off .dive-base, html.stage-off .inspect, 
 @media (max-width: 700px) { .dive-base { flex-direction: column; gap: 6px; } }
 .room-tip { position: fixed; z-index: 30; left: 0; top: 0; font-size: 11px; letter-spacing: 0.06em; color: #f1f3f4; background: rgba(5, 6, 7, 0.78); padding: 5px 8px; border-radius: 2px; pointer-events: none; white-space: nowrap; }
 
-/* ---------- letter */
 .layer { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); display: grid; place-items: center; padding: var(--edge); }
 .letter { width: min(520px, 100%); max-height: 86vh; overflow: auto; background: #f1efe9; color: #141414; padding: 26px 26px 30px; border-radius: 4px; }
 .letter header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-bottom: 18px; color: #555; }
@@ -461,7 +442,6 @@ html.stage-off .dive-links, html.stage-off .dive-base, html.stage-off .inspect, 
 window.takeProfile = profile;
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -634,17 +614,15 @@ function setMuted(muted) {
 
 function paintSound() {
   const button = $("sound");
+  const state = `${music.muted}|${music.playing || Boolean(manual.audio && !clip.paused)}`;
+  if (button.dataset.state === state) return;
+  button.dataset.state = state;
   button.setAttribute("aria-pressed", String(!music.muted));
   button.setAttribute("aria-label", music.muted ? "Turn the sound on" : "Turn the sound off");
   button.title = music.muted ? "Sound on (M)" : "Sound off (M)";
   button.classList.toggle("playing", music.playing || Boolean(manual.audio && !clip.paused));
 }
 
-/* ---------- sound effects
-   Few and quiet, and only where something on screen would make a sound: the emblem catching the light when the
-   visitor chooses sound, the garage lamps switching on, the command typing itself, the monitor becoming a window
-   and the pass through its glass, a capture sliding forward, a row under the pointer. Synthesised (no files),
-   silent when the visitor chose no sound or muted the page, and paused with the tab. */
 const sfx = (() => {
   let ctx = null, out = null, verb = null, noise = null, resuming = null;
   const last = new Map();
@@ -659,7 +637,6 @@ const sfx = (() => {
     out = ctx.createGain();
     out.gain.value = level();
     out.connect(comp).connect(ctx.destination);
-    // a small hard room, for the garage
     verb = ctx.createConvolver();
     const len = Math.round(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4); }
@@ -691,7 +668,6 @@ const sfx = (() => {
   }
   const play1 = (o, t, d) => { o.start(t); o.stop(t + d); };
   const sounds = {
-    // the visitor chose sound: a low swell under the light that builds on the emblem, air as it sweeps across the chrome
     ignite(t) {
       const a = osc("sine", 38), b = osc("triangle", 76);
       a.frequency.exponentialRampToValueAtTime(58, t + 2.3); b.frequency.setValueAtTime(76, t); b.frequency.exponentialRampToValueAtTime(116, t + 2.3);
@@ -706,7 +682,6 @@ const sfx = (() => {
       const pan = send(gn, -0.5, 0.35);
       if (pan) { pan.pan.setValueAtTime(-0.5, t + 0.7); pan.pan.linearRampToValueAtTime(0.5, t + 2.4); }
     },
-    // the highlight running off the edge of the emblem: a small bell
     glint(t, o) {
       [[1568, 0.15, 2.0], [2352, 0.07, 1.5], [3920, 0.03, 0.9]].forEach(([f, peak, d]) => {
         const c = osc("sine", f), m = osc("sine", f * 1.414), mg = gain(f * 0.7);
@@ -717,7 +692,6 @@ const sfx = (() => {
         play1(c, t, d + 0.1); play1(m, t, d + 0.1);
       });
     },
-    // a garage lamp: the relay, the body of the fitting, and the faint ring as it warms
     light(t, o) {
       const pan = o.pan || 0;
       const n = hiss(t, 0.05), bp = filter("bandpass", 1300 + Math.random() * 700, 2.4);
@@ -729,19 +703,16 @@ const sfx = (() => {
       const gh = gain(); gh.gain.setValueAtTime(0.0001, t + 0.02); gh.gain.exponentialRampToValueAtTime(0.04, t + 0.14); gh.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
       h.connect(gh); send(gh, pan, 0.3); play1(h, t, 1.2);
     },
-    // the command typing itself on the monitor
     key(t) {
       const n = hiss(t, 0.03), hp = filter("highpass", 2600 + Math.random() * 900);
       const g = env(gain(), t, 0.0008, 0.16, 0.022); n.connect(hp).connect(g); send(g, (Math.random() - 0.5) * 0.25, 0.25);
       const b = osc("sine", 330 + Math.random() * 90), gb = env(gain(), t, 0.001, 0.08, 0.03); b.connect(gb); send(gb, 0, 0.1); play1(b, t, 0.06);
     },
-    // the monitor becoming a window: a low drop, and the glass coming alive
     screen(t) {
       const o = osc("sine", 140); o.frequency.exponentialRampToValueAtTime(48, t + 0.5);
       const g = env(gain(), t, 0.01, 0.4, 0.55); o.connect(g); send(g, 0, 0.5); play1(o, t, 0.7);
       [1180, 1770, 2360].forEach((f, i) => { const s = osc("sine", f * (1 + (Math.random() - 0.5) * 0.004)); const gs = env(gain(), t + 0.05 + i * 0.03, 0.08, 0.03, 0.9); s.connect(gs); send(gs, (i - 1) * 0.3, 0.5); play1(s, t, 1.25); });
     },
-    // through the glass
     through(t) {
       const n = hiss(t, 1.1), bp = filter("bandpass", 380, 0.9);
       bp.frequency.setValueAtTime(380, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.35); bp.frequency.exponentialRampToValueAtTime(700, t + 1.0);
@@ -750,9 +721,7 @@ const sfx = (() => {
       const s = osc("sine", 220); s.frequency.setValueAtTime(220, t + 0.25); s.frequency.exponentialRampToValueAtTime(110, t + 1.6);
       const gs = env(gain(), t + 0.25, 0.2, 0.08, 1.2); s.connect(gs); send(gs, 0, 0.6); play1(s, t, 1.8);
     },
-    // a row of links under the pointer
     tick(t) { const o = osc("triangle", 1900); const g = env(gain(), t, 0.001, 0.11, 0.03); o.connect(g); send(g, 0, 0.15); play1(o, t, 0.05); },
-    // a capture sliding forward to be looked at, and back into place
     open(t) { sounds.slide(t, 900, 3200); },
     close(t) { sounds.slide(t, 3000, 800); },
     slide(t, f0, f1) {
@@ -765,13 +734,13 @@ const sfx = (() => {
     if (!sounds[name] || !level() || document.hidden) return;
     const c = ensure();
     if (!c) return;
-    // the first sound can be asked for while the context is still waking from the visitor's click
+    // i wait here because the first sound can come while the context is still waking up from the click
     if (c.state !== "running") { if (resuming) resuming.then(() => c.state === "running" && play(name, opts)); return; }
     const now = c.currentTime;
     const gap = { key: 0.03, tick: 0.05, light: 0.05 }[name] || 0.2;
     if (now - (last.has(name) ? last.get(name) : -9) < gap) return;
     last.set(name, now);
-    try { sounds[name](now + (opts.delay || 0), opts); } catch { /* a sound that fails is simply not heard */ }
+    try { sounds[name](now + (opts.delay || 0), opts); } catch {}
   }
   return { play, unlock, sync };
 })();
@@ -1273,7 +1242,7 @@ function dominantHue(image) {
     const chroma = max - min;
     if (chroma < 0.08 || light < 0.1 || light > 0.92) continue;
     const saturation = chroma / (1 - Math.abs(2 * light - 1));
-    let hue = 0;
+    let hue;
     if (max === r) hue = ((g - b) / chroma) % 6;
     else if (max === g) hue = (b - r) / chroma + 2;
     else hue = (r - g) / chroma + 4;
@@ -1297,7 +1266,6 @@ function hslToRgb(h, s, l) {
 
 const html = document.documentElement;
 
-/* ---------- lyrics */
 const lyrics = { id: "", rows: [], index: -2, cache: new Map(), timer: 0 };
 async function followLyrics(song) {
   const id = song ? song.id : "";
@@ -1337,7 +1305,6 @@ function paintLyric(text) {
   $("trackLyric").innerHTML = live && text ? `<span>${esc(text)}</span>` : "";
 }
 
-/* ---------- presence */
 const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline" };
 const live = { presence: null, status: "offline", game: null, decor: "", avatar: "" };
 async function loadDiscord() {
@@ -1408,7 +1375,6 @@ function paintNow() {
   $("now").innerHTML = rows.join("");
 }
 
-/* ---------- contact: the links inside the monitor, with what is live right now */
 const STATUS_COLOR = { online: [0.23, 0.78, 0.42], idle: [1.0, 0.68, 0.16], dnd: [0.95, 0.27, 0.29], offline: [0.5, 0.52, 0.56] };
 function contactRows() {
   const rows = profile.links.map((link) => ({ label: link.label, handle: link.handle || "", href: link.href, detail: "", accent: null }));
@@ -1436,7 +1402,6 @@ function paintContact() {
   stageCall("contact", rows);
 }
 
-/* ---------- room tint */
 const tint = { art: "\u0000", token: 0 };
 async function tintFrom(art) {
   if (art === tint.art) return;
@@ -1452,9 +1417,8 @@ function followCover() {
   tintFrom(art || "");
 }
 
-/* ---------- listening */
 const plays = { items: [], recent: [], focus: 0, sig: "" };
-// Apple Music artwork can be asked for at any size; stats.fm hands out 768 px, the LED wall wants more
+// i ask Apple Music for a bigger cover: stats.fm hands out 768 px and the LED wall needs more
 function sharpCover(url) {
   return /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(url || "") ? url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, "/1200x1200bb.jpg") : url || "";
 }
@@ -1482,7 +1446,6 @@ async function loadPlays(fallback) {
   plays.recent = items;
   composePlays();
 }
-// what the wall shows: the song playing right now (from Discord) first, then the latest plays, each song once
 function composePlays() {
   const songKey = (title, artist) => `${fold(title)}|${fold(String(artist || "").split(",")[0])}`;
   const list = [];
@@ -1523,7 +1486,6 @@ function paintTrack(note) {
   else if ($("trackArt").getAttribute("src") !== art) $("trackArt").src = art;
 }
 
-/* ---------- playing */
 const games = { history: [], info: new Map(), sig: "", items: [], focus: 0 };
 async function loadActivity() {
   try {
@@ -1588,7 +1550,6 @@ function paintGame() {
   $("gameTags").innerHTML = item.total >= 60000 ? `<li>${esc(durationText(item.total))} this week</li>` : "";
 }
 
-/* ---------- Skell Client */
 function renderSkell() {
   const project = profile.project;
   $("skellState").textContent = project.label;
@@ -1605,7 +1566,6 @@ function renderSkell() {
   stageCall("skell", project.visuals.map((image) => ({ image })));
 }
 
-/* ---------- flow: one timeline from the scroll position */
 const flow = { list: [], y: 0, sy: 0, name: "kv", p: 0, prevName: "", index: 0, lenis: null, vh: window.innerHeight, w: window.innerWidth, dirty: true };
 function setVh(force) {
   if (!force && Math.abs(window.innerWidth - flow.w) < 2) return;
@@ -1627,7 +1587,8 @@ function sizeSections() {
   flow.dirty = true;
 }
 function measure() {
-  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight }));
+  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight, sp: el.classList.contains("statement") }));
+  flow.docH = document.documentElement.scrollHeight;
   flow.dirty = false;
 }
 function showSection(id, on) {
@@ -1640,6 +1601,7 @@ function showSection(id, on) {
 const captionRange = {
   kv: [0, 0.5], skell: [0.06, 0.88], playing: [0.04, 0.96], break: [0.3, 0.95], build: [0.1, 0.6], listening: [0.03, 0.96], room: [0.12, 0.96], links: [0.9, 1.1]
 };
+const progressBar = document.getElementById("progress");
 function tickFlow() {
   if (flow.dirty) measure();
   const y = flow.lenis ? flow.lenis.animatedScroll : window.scrollY;
@@ -1681,19 +1643,18 @@ function tickFlow() {
       paintTrack();
     }
   }
-  cur.el.style.setProperty("--sp", p.toFixed(3));
+  // i write these only where they are read: on <html> every frame they restyled the whole page
+  if (cur.sp) {
+    const sp = p.toFixed(3);
+    if (cur.lastSp !== sp) { cur.lastSp = sp; cur.el.style.setProperty("--sp", sp); }
+  }
   html.classList.toggle("light", (cur.name === "break" && p > 0.16) || (cur.name === "build" && p < 0.66));
   html.classList.toggle("on-top", cur.name === "kv" && p < 0.04);
-  const doc = document.documentElement.scrollHeight - flow.vh;
-  html.style.setProperty("--prog", (doc > 0 ? flow.sy / doc : 0).toFixed(4));
+  const doc = flow.docH - flow.vh;
+  const prog = (doc > 0 ? flow.sy / doc : 0).toFixed(4);
+  if (flow.prog !== prog) { flow.prog = prog; progressBar.style.setProperty("--prog", prog); }
   window.takeScroll = { y: flow.sy, name: flow.name, p, prevName: flow.prevName, index };
 }
-window.takeFlow = flow;
-window.takeJump = (y) => {
-  if (flow.lenis) flow.lenis.scrollTo(y, { immediate: true, force: true });
-  else window.scrollTo(0, y);
-  flow.sy = y;
-};
 function loopFlow() {
   tickFlow();
   requestAnimationFrame(loopFlow);
@@ -1701,7 +1662,6 @@ function loopFlow() {
 function goTo(hash) {
   const target = document.querySelector(hash);
   if (!target) return;
-  // the last section is a journey: its destination is its end
   const last = flow.list.length && flow.list[flow.list.length - 1].el === target;
   const top = last ? document.documentElement.scrollHeight - flow.vh : target.offsetTop;
   if (flow.lenis) flow.lenis.scrollTo(top, { duration: last ? 3.2 : 1.8 });
@@ -1734,7 +1694,6 @@ function setupFlow() {
   loopFlow();
 }
 
-/* ---------- menu */
 function closeMenu() {
   html.classList.remove("menu-open");
   $("menuBtn").setAttribute("aria-expanded", "false");
@@ -1752,12 +1711,10 @@ function setupMenu() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && html.classList.contains("menu-open")) closeMenu();
-    // M switches the sound on and off, like the button in the bar
     if ((event.key === "m" || event.key === "M") && music.entered && !event.metaKey && !event.ctrlKey && !event.altKey && !/^(input|textarea|select)$/i.test((document.activeElement && document.activeElement.tagName) || "")) setMuted(!music.muted);
   });
 }
 
-/* ---------- static content */
 function renderStatic() {
   const [first, second] = profile.bio.split(/(?<=\.)\s+/);
   const halves = (text) => {
@@ -1821,7 +1778,6 @@ function setupLetter() {
   document.addEventListener("keydown", (event) => event.key === "Escape" && !layer.hidden && close());
 }
 
-/* ---------- intro */
 function runIgnition(onEnter) {
   const gate = $("ignite"), line = $("igniteLine");
   let returning = false;
@@ -1905,7 +1861,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=12"></script>
+<script type="module" src="/assets/stage.js?v=13"></script>
 <script type="module">import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.1.13/+esm"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>
