@@ -1,9 +1,6 @@
-import * as THREE from "https://esm.sh/three@0.170.0";
-import { GLTFLoader } from "https://esm.sh/three@0.170.0/examples/jsm/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "https://esm.sh/three@0.170.0/examples/jsm/libs/meshopt_decoder.module.js";
-import { Reflector } from "https://esm.sh/three@0.170.0/examples/jsm/objects/Reflector.js";
-import { FullScreenQuad } from "https://esm.sh/three@0.170.0/examples/jsm/postprocessing/Pass.js";
-import { createLinks, drawTerminal, terminalLine, K as INNER, CMD } from "./portal.js?v=13";
+import * as THREE from "./vendor/three-r170.js";
+import { GLTFLoader, Reflector, FullScreenQuad } from "./vendor/three-r170.js";
+import { createLinks, drawTerminal, terminalLine, K as INNER, CMD } from "./portal.js?v=14";
 
 const W = 7, D = 6, H = 4.6;
 const GRID = [
@@ -122,13 +119,15 @@ const FloorShader = {
       float rr = length(p.xz - vec2(0.1, -0.6));
       float disc = 1.0 - smoothstep(3.22, 3.235, rr);
       float k = mix(0.16, 0.42, side) + fres*0.35 + disc*mix(0.14, 0.08, side);
-      vec2 jitter = (vec2(fbm3(p*6.0), fbm3(p*6.0 + 3.1)) - 0.5)*0.012;
       vec3 r = vec3(0.0);
-      r += texture2DProj(tDiffuse, vUv + vec4(jitter*vUv.w, 0.0, 0.0)).rgb*0.4;
-      r += texture2DProj(tDiffuse, vUv + vec4((jitter + vec2(0.004,0.0))*vUv.w, 0.0, 0.0)).rgb*0.15;
-      r += texture2DProj(tDiffuse, vUv + vec4((jitter - vec2(0.004,0.0))*vUv.w, 0.0, 0.0)).rgb*0.15;
-      r += texture2DProj(tDiffuse, vUv + vec4((jitter + vec2(0.0,0.005))*vUv.w, 0.0, 0.0)).rgb*0.15;
-      r += texture2DProj(tDiffuse, vUv + vec4((jitter - vec2(0.0,0.005))*vUv.w, 0.0, 0.0)).rgb*0.15;
+      if (uReflect > 0.0) {
+        vec2 jitter = (vec2(fbm3(p*6.0), fbm3(p*6.0 + 3.1)) - 0.5)*0.012;
+        r += texture2DProj(tDiffuse, vUv + vec4(jitter*vUv.w, 0.0, 0.0)).rgb*0.4;
+        r += texture2DProj(tDiffuse, vUv + vec4((jitter + vec2(0.004,0.0))*vUv.w, 0.0, 0.0)).rgb*0.15;
+        r += texture2DProj(tDiffuse, vUv + vec4((jitter - vec2(0.004,0.0))*vUv.w, 0.0, 0.0)).rgb*0.15;
+        r += texture2DProj(tDiffuse, vUv + vec4((jitter + vec2(0.0,0.005))*vUv.w, 0.0, 0.0)).rgb*0.15;
+        r += texture2DProj(tDiffuse, vUv + vec4((jitter - vec2(0.0,0.005))*vUv.w, 0.0, 0.0)).rgb*0.15;
+      }
       col = mix(col, col + r, k*uReflect);
       col = mix(col, vec3(0.6,0.62,0.66)*(0.25 + uPower) + r*0.6*uReflect, inlay);
       col *= 1.0 - 0.75*exp(-pow((rr - 3.245)/0.012, 2.0));
@@ -163,7 +162,47 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
-const TUNE = { key: 46, rim: 34, logo: 14, pool: 0.08, paint: 0.25, paintMetal: 0.72, paintRough: 0.34, carEnv: 0.85, plinthWhite: 0.46, dimWhite: 0.42 };
+const TUNE = { key: 46, rim: 34, logo: 14, pool: 0.08, paint: 0.25, paintMetal: 0.72, paintRough: 0.34, carEnv: 0.85, dimWhite: 0.42 };
+function createDecoder() {
+  let worker;
+  const tasks = new Map();
+  let serial = 0;
+  const local = async args => {
+    const { MeshoptDecoder } = await import("./vendor/meshopt-r170.js");
+    return MeshoptDecoder.decodeGltfBufferAsync(...args);
+  };
+  function close() {
+    worker?.terminate();
+    worker = null;
+    for (const { resolve, args } of tasks.values()) resolve(local(args));
+    tasks.clear();
+  }
+  try {
+    worker = new Worker(new URL("./mesh-worker.js?v=14", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data: { id, bytes } }) => {
+      const task = tasks.get(id);
+      if (!task) return;
+      tasks.delete(id);
+      task.resolve(bytes || local(task.args));
+    };
+    worker.onerror = event => { event.preventDefault(); close(); };
+    worker.onmessageerror = close;
+  } catch { close(); }
+  return {
+    supported: true, close,
+    decodeGltfBufferAsync(...args) {
+      if (!worker) return local(args);
+      return new Promise(resolve => {
+        const id = serial++;
+        tasks.set(id, { resolve, args });
+        const [count, size, source, mode, filter] = args;
+        const copy = source.slice();
+        worker.postMessage({ id, count, size, copy, mode, filter }, [copy.buffer]);
+      });
+    }
+  };
+}
+
 export function createRoom({ renderer, coarse, software, calm, markGeometry, links, rows, timezone, place, onLetter, carUrl, carData = null, skellImage, cue = () => {} }) {
   const lite = coarse || software;
   const scene = new THREE.Scene();
@@ -175,12 +214,22 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
 
   const walls = shellMaterial({ kind: "marble", roughBlack: 0.26 });
   const ceilMat = shellMaterial({ kind: "concrete", inlayGlow: 1, roughWhite: 0.9, roughBlack: 0.85 });
-  const floorRT = Math.round((lite ? 256 : 1024));
+  const floorRT = lite ? 256 : 1024;
   const floor = new Reflector(new THREE.PlaneGeometry(W * 2, D * 2), { textureWidth: floorRT, textureHeight: floorRT, clipBias: 0.003, shader: FloorShader });
   floor.rotation.x = -Math.PI / 2;
   floor.material.uniforms.uGrid.value = flatGrid;
   floor.material.uniforms.uReflect.value = lite ? 0 : 1;
-  if (lite) floor.onBeforeRender = () => {};
+  // i reuse the reflection when glass asks for a second pass from the same camera
+  const reflect = floor.onBeforeRender;
+  let reflected = false;
+  floor.onBeforeRender = lite ? () => {} : function (...args) {
+    if (reflected) return;
+    reflected = true;
+    reflect.apply(this, args);
+  };
+  scene.onBeforeRender = (r, sc, cam) => {
+    if (cam === camera) reflected = false;
+  };
   scene.add(floor);
 
   const shell = new THREE.Group();
@@ -216,11 +265,6 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   cove.position.set(-W + 0.35, H - 0.01, 0);
   shell.add(cove);
 
-  const plinthMat = shellMaterial({ kind: "marble", roughWhite: 0.42, roughBlack: 0.14, whiteTone: TUNE.plinthWhite });
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.3, 0.06, 96, 1), plinthMat);
-  plinth.position.set(0.1, 0.03, -0.6);
-  plinth.receiveShadow = !lite;
-  plinth.visible = false;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(3.26, 0.006, 6, 160), new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 1, roughness: 0.25 }));
   ring.rotation.x = Math.PI / 2; ring.position.set(0.1, 0.0, -0.6); ring.scale.z = 0.4;
   scene.add(ring);
@@ -390,7 +434,6 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const carKey = addLight(new THREE.SpotLight(0xfff4e6, 1, 14, 0.5, 0.9, 1.4), TUNE.key, 0.25);
   carKey.position.set(-1.6, H - 0.05, 1.4); carKey.target.position.set(0, 0.4, -0.6); scene.add(carKey.target);
   if (!lite) { carKey.castShadow = true; carKey.shadow.mapSize.set(1024, 1024); carKey.shadow.bias = -0.0004; carKey.shadow.radius = 4; carKey.shadow.camera.near = 0.5; carKey.shadow.camera.far = 12; }
-  // i redraw the shadow map now and then instead of every frame: the car and its light never move, only the sculpture sways
   carKey.shadow.autoUpdate = false;
   carKey.shadow.needsUpdate = true;
   let shadowTick = 0;
@@ -406,76 +449,30 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
 
   const car = new THREE.Group();
   scene.add(car);
-  const shadowRT = new THREE.WebGLRenderTarget(512, 512);
+  const shadowRT = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false });
   const shadowBox = new THREE.Vector4(0.1, -0.6, 3.2, 5.6);
   floor.material.uniforms.tShadow.value = shadowRT.texture;
   floor.material.uniforms.uShadowBox.value.copy(shadowBox);
   let carReady = false, carReadyAt = 0;
-  const minis = [];
-  // i merge opaque parts that share a material: same triangles, one draw call per pass instead of up to sixteen
-  function mergeParts(root) {
-    root.updateMatrixWorld(true);
-    const inv = root.matrixWorld.clone().invert();
-    const groups = new Map();
-    root.traverse((o) => {
-      if (!o.isMesh || Array.isArray(o.material) || o.morphTargetInfluences || o.isSkinnedMesh) return;
-      for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
-      const m = o.material;
-      if (m.transparent || m.alphaTest > 0 || o.renderOrder || o.matrixWorld.determinant() < 0) return;
-      const g = o.geometry;
-      const key = `${m.uuid}|${Object.keys(g.attributes).sort()}|${Boolean(g.index)}|${o.castShadow}|${o.receiveShadow}`;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(o);
-    });
-    const local = new THREE.Matrix4();
-    for (const parts of groups.values()) {
-      if (parts.length < 2) continue;
-      const names = Object.keys(parts[0].geometry.attributes);
-      const flat = parts.map((o) => {
-        const g = new THREE.BufferGeometry();
-        for (const n of names) {
-          const a = o.geometry.attributes[n], k = a.itemSize, arr = new Float32Array(a.count * k);
-          for (let i = 0; i < a.count; i++) for (let j = 0; j < k; j++) arr[i * k + j] = a.getComponent(i, j);
-          g.setAttribute(n, new THREE.BufferAttribute(arr, k));
-        }
-        if (o.geometry.index) g.setIndex(o.geometry.index);
-        g.applyMatrix4(local.multiplyMatrices(inv, o.matrixWorld));
-        return g;
-      });
-      const verts = flat.reduce((n, g) => n + g.attributes.position.count, 0);
-      const out = new THREE.BufferGeometry();
-      for (const n of names) {
-        const k = flat[0].attributes[n].itemSize, arr = new Float32Array(verts * k);
-        let at = 0;
-        for (const g of flat) { arr.set(g.attributes[n].array, at); at += g.attributes[n].array.length; }
-        out.setAttribute(n, new THREE.BufferAttribute(arr, k));
-      }
-      if (flat[0].index) {
-        const count = flat.reduce((n, g) => n + g.index.count, 0), idx = new (verts > 65535 ? Uint32Array : Uint16Array)(count);
-        let at = 0, base = 0;
-        for (const g of flat) { for (let i = 0; i < g.index.count; i++) idx[at + i] = g.index.getX(i) + base; at += g.index.count; base += g.attributes.position.count; }
-        out.setIndex(new THREE.BufferAttribute(idx, 1));
-      }
-      out.computeBoundingSphere();
-      const mesh = new THREE.Mesh(out, parts[0].material);
-      mesh.castShadow = parts[0].castShadow; mesh.receiveShadow = parts[0].receiveShadow;
-      root.add(mesh);
-      for (const o of parts) { o.removeFromParent(); o.geometry.dispose(); }
-    }
-  }
+
   async function loadCar() {
     const loader = new GLTFLoader();
-    // i decode on the main thread: the minified esm.sh build of the decoder breaks its own workers
-    loader.setMeshoptDecoder(MeshoptDecoder);
+    const decoder = createDecoder();
+    loader.setMeshoptDecoder(decoder);
     let gltf;
-    const early = carData ? await carData : null;
-    if (/\.txt$/.test(carUrl)) {
-      const raw = atob((typeof early === "string" ? early : await (await fetch(carUrl)).text()).trim());
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      gltf = await loader.parseAsync(bytes.buffer, "");
-    } else if (early instanceof ArrayBuffer) gltf = await loader.parseAsync(early, carUrl.replace(/[^/]*$/, ""));
-    else gltf = await loader.loadAsync(carUrl);
+    try {
+      const early = await carData;
+      carData = null;
+      if (/\.txt$/.test(carUrl)) {
+        const raw = atob((typeof early === "string" ? early : await (await fetch(carUrl)).text()).trim());
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        gltf = await loader.parseAsync(bytes.buffer, "");
+      } else if (early instanceof ArrayBuffer) gltf = await loader.parseAsync(early, carUrl.replace(/[^/]*$/, ""));
+      else gltf = await loader.loadAsync(carUrl);
+    } finally {
+      decoder.close();
+    }
     const model = gltf.scene;
     model.traverse((o) => {
       if (!o.isMesh) return;
@@ -494,7 +491,6 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       if (/Glass_Emissive_Front|Emissive_Light_Front/i.test(m.name)) { m.color.setRGB(0.9, 0.92, 0.95); if (m.emissive) m.emissive.setRGB(0.6, 0.62, 0.66); }
       m.envMapIntensity = TUNE.carEnv;
     });
-    mergeParts(model);
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());
     const k = 4.57 / Math.max(size.x, size.z);
@@ -506,7 +502,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     car.add(model);
     car.position.set(0.1, 0.0, -0.6);
     car.rotation.y = -0.62;
-    [[-2.25, 0.55], [-1.2, 0.95]].forEach(([z], i) => {
+    [-2.25, -1.2].forEach((z, i) => {
       const mini = model.clone(true);
       const g = new THREE.Group();
       g.add(mini);
@@ -514,8 +510,10 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       g.position.set(W + 0.24, (i ? shelfY[0] : NY0) + 0.03, z);
       g.rotation.y = i ? 2.4 : -0.8;
       scene.add(g);
-      minis.push(g);
     });
+    scene.updateMatrixWorld(true);
+    // i update only the two moving meshes after the car is in place
+    scene.matrixWorldAutoUpdate = false;
     bakeContactShadow();
     carReady = true;
     carReadyAt = performance.now();
@@ -528,7 +526,8 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     cam.lookAt(shadowBox.x, 2, shadowBox.y);
     const s = new THREE.Scene();
     const proxy = car.clone(true);
-    proxy.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0xffffff }); });
+    const mask = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    proxy.traverse((o) => { if (o.isMesh) o.material = mask; });
     s.add(proxy);
     const fade = new THREE.ShaderMaterial({ uniforms: { tMap: { value: null }, uDir: { value: new THREE.Vector2() } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.0,1.0); }`,
@@ -548,6 +547,9 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     }
     fade.uniforms.tMap.value = tmp.texture; fade.uniforms.uDir.value.set(0.8 / 512, 0); renderer.setRenderTarget(shadowRT); q.render(renderer);
     renderer.setRenderTarget(prev);
+    tmp.dispose();
+    fade.dispose();
+    mask.dispose();
   }
 
   const envRT = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
@@ -555,9 +557,8 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   cubeCam.position.set(0.1, 1.0, -0.6);
   scene.add(cubeCam);
   scene.environment = envRT.texture;
-  screenMat.uniforms.tEnv.value = envRT.texture;
   let lastEnvPower = -1, envBaked = false, envK = 0;
-  const envMats = [];
+  const envMats = new Map();
   function updateEnv(power) {
     if (Math.abs(power - lastEnvPower) < 0.08 && lastEnvPower >= 0) return;
     lastEnvPower = power;
@@ -565,11 +566,16 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     if (sculpture) sculpture.visible = false;
     const before = floor.onBeforeRender;
     floor.onBeforeRender = () => {};
-    cubeCam.update(renderer, scene);
-    floor.onBeforeRender = before;
-    envRT.texture.needsPMREMUpdate = true;
-    car.visible = true;
-    if (sculpture) sculpture.visible = true;
+    // i unbind the monitor's cube map while writing to that same texture
+    screenMat.uniforms.tEnv.value = null;
+    try {
+      cubeCam.update(renderer, scene);
+    } finally {
+      screenMat.uniforms.tEnv.value = envRT.texture;
+      floor.onBeforeRender = before;
+      car.visible = true;
+      if (sculpture) sculpture.visible = true;
+    }
   }
 
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -587,8 +593,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
   const screenRight = V(1, 0, 0).applyQuaternion(screen.getWorldQuaternion(new THREE.Quaternion())).normalize();
   const DESK = { d: [2.6, 3.0], side: [0.55, 0.22], rise: [0.05, 0.04], fov: [40, 50] };
   const deskPose = (narrow) => { const i = narrow ? 1 : 0; return { pos: inFront(DESK.d[i], DESK.rise[i]).addScaledVector(screenRight, DESK.side[i]), look: screenCenter.clone().addScaledVector(screenRight, DESK.side[i] * 0.12), fov: DESK.fov[i] }; };
-  const keySets = {};
-  const roomKeys = (narrow) => keySets[narrow] || (keySets[narrow] = narrow
+  const roomKeys = (narrow) => narrow
     ? [
         { p: 0.0, pos: V(0.6, 1.7, 7.4), look: V(0.0, 1.3, -2.0), fov: 58 },
         { p: 0.16, pos: V(0.2, 1.5, 6.8), look: V(0.0, 0.8, -0.8), fov: 56 },
@@ -608,20 +613,19 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
         { p: 0.72, pos: around(150, 4.8, 1.95), look: onCar(-1.55, 0, 0.95), fov: 38 },
         { p: 0.86, pos: around(196, 5.3, 2.55), look: onCar(-0.5, -0.3, 0.5), fov: 44 },
         { p: 1.0, ...deskPose(false) },
-      ]);
+      ];
+  const landscapeKeys = roomKeys(false), portraitKeys = roomKeys(true);
   const sm = (t) => t * t * (3 - 2 * t);
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
-  const camOut = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 0 }, sway = new THREE.Vector3();
   function camAt(K, p) {
     let i = 0;
     while (i < K.length - 2 && p > K[i + 1].p) i++;
     const a = K[i], b = K[i + 1];
     const t = sm(clamp01((p - a.p) / (b.p - a.p)));
-    camOut.pos.lerpVectors(a.pos, b.pos, t); camOut.look.lerpVectors(a.look, b.look, t); camOut.fov = a.fov + (b.fov - a.fov) * t;
-    return camOut;
+    return { pos: a.pos.clone().lerp(b.pos, t), look: a.look.clone().lerp(b.look, t), fov: a.fov + (b.fov - a.fov) * t };
   }
 
-  const inner = createLinks({ lite, calm });
+  const inner = createLinks({ lite, calm, renderer });
   inner.setRows(rows || links);
   screen.updateMatrixWorld(true);
   const toInner = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().makeScale(INNER, INNER, INNER), screen.matrixWorld.clone().invert());
@@ -699,7 +703,9 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     spotsUniform[3].set(W - 0.4, -1.5, 1.4, 0.12 * clamp01((power - 0.6) / 0.4));
   }
   function placeCam(c, pointer, par) {
-    camera.position.copy(c.pos).add(sway.set(pointer.x * 0.14 * par, -pointer.y * 0.08 * par, 0));
+    camera.position.copy(c.pos);
+    camera.position.x += pointer.x * 0.14 * par;
+    camera.position.y -= pointer.y * 0.08 * par;
     if (camera.fov !== c.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); }
     camera.lookAt(c.look);
     floor.material.uniforms.uCam.value.copy(camera.position);
@@ -721,7 +727,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     lastQ = q;
     const dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
     lightsAt(1, t, 0);
-    const desk = deskPose(narrow);
+    const desk = (narrow ? portraitKeys : landscapeKeys).at(-1);
     const di = narrow ? 1 : 0;
     setTyped(CMD.slice(0, Math.floor(clamp01((q - Q.type0) / (Q.type1 - Q.type0)) * CMD.length + 1e-4)), stepQ);
     const reveal = clamp01((q - Q.open0) / (0.62 - Q.open0));
@@ -733,7 +739,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       Object.assign(post, { fade: sm(clamp01(1 - Math.abs(q - 0.45) / 0.13)), bloom: inside ? 0.5 : 0.32, k: inside ? 0 : 0.06, ca: inside ? 0.12 : 0.35 });
       if (!inside) placeCam(desk, pointer, 0);
       else { inner.camera.position.copy(fin.pos); inner.camera.fov = fin.fov; inner.camera.near = 0.3; inner.camera.far = 600; inner.camera.updateProjectionMatrix(); inner.camera.lookAt(fin.look); here = 1; }
-      inner.pose({ reveal: inside ? 1 : 0, space: inside ? 1 : 0, here, t, dt });
+      inner.pose({ reveal: inside ? 1 : 0, space: inside ? 1 : 0, here, t, dt, pointer });
     } else if (q < Q.cross) {
       const u = clamp01((q - Q.type0) / (Q.cross - Q.type0));
       d = DESK.d[di] - (DESK.d[di] - D_SWITCH) * Math.pow(u, 1.5);
@@ -742,7 +748,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       const look = screenCenter.clone().addScaledVector(screenRight, off * 0.12);
       placeCam({ pos, look, fov: desk.fov }, pointer, 0);
       mirrorCamera();
-      inner.pose({ reveal, space, here: 0, t, dt });
+      inner.pose({ reveal, space, here: 0, t, dt, pointer });
       Object.assign(post, { bloom: 0.32, k: 0.06 * sm(clamp01((d - 0.15) / 0.6)), ca: 0.35 + 0.9 * Math.exp(-Math.pow((d - 0.25) / 0.14, 2)), fade: 0 });
     } else {
       inside = true;
@@ -761,7 +767,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       c.lookAt(ahead.lerp(fin.look, sm(clamp01(v * 1.4))));
       c.up.set(0, 1, 0);
       here = v;
-      inner.pose({ reveal, space, here, t, dt });
+      inner.pose({ reveal, space, here, t, dt, pointer });
       Object.assign(post, { bloom: THREE.MathUtils.lerp(0.32, 0.55, sm(v)), k: 0, ca: THREE.MathUtils.lerp(1.0, 0.12, sm(clamp01(v * 2))), fade: 0 });
     }
     const u = screenMat.uniforms;
@@ -788,7 +794,7 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
       const wait = carReady ? clamp01((performance.now() - carReadyAt) / 1400) : 0;
       lightsAt(Math.min(p, 0.02 + wait * 0.3), t, sm(clamp01((p - 0.1) / 0.14)) * (1 - sm(clamp01((p - 0.8) / 0.2))), Math.abs(p - lastP) < 0.08);
       lastP = p;
-      placeCam(camAt(roomKeys(narrow), p), pointer, par * (1 - sm(clamp01((p - 0.9) / 0.1))));
+      placeCam(camAt(narrow ? portraitKeys : landscapeKeys, p), pointer, par * (1 - sm(clamp01((p - 0.9) / 0.1))));
       setTyped("");
       lastQ = -1;
       screenMat.uniforms.uMix.value = 0; screenMat.uniforms.uSub.value = 0; screenMat.uniforms.uGlass.value = 0.2 * (envBaked ? envK : 1);
@@ -800,11 +806,15 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     if (++shadowTick % 12 === 0) carKey.shadow.needsUpdate = true;
     if (!calm) {
       knot.rotation.y = t * 0.25;
-      if (sculpture) sculpture.rotation.y = Math.sin(t * 0.3) * 0.06 + pointer.x * 0.12;
+      knot.updateMatrixWorld();
+      if (sculpture) {
+        sculpture.rotation.y = Math.sin(t * 0.3) * 0.06 + pointer.x * 0.12;
+        sculpture.updateMatrixWorld();
+      }
     }
     if (!envBaked) updateEnv(power);
   }
-  // i compile, upload and draw everything once ahead of time: doing it on entry froze the first frames for seconds
+
   let warmed = false, warmDone = false;
   const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 500 }) : setTimeout(r, 60)));
   function bakeEnv() {
@@ -813,7 +823,12 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     lastEnvPower = -1;
     updateEnv(1);
     powerList.forEach(([l], i) => (l.intensity = saved[i]));
-    scene.traverse((o) => [].concat(o.material || []).forEach((m) => { if (m && "envMapIntensity" in m && !m.envMap && !envMats.some(([x]) => x === m)) envMats.push([m, m.envMapIntensity]); }));
+    scene.traverse(o => {
+      if (!o.material) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if ("envMapIntensity" in m && !m.envMap) envMats.set(m, m.envMapIntensity);
+      }
+    });
     envBaked = true;
   }
   async function warm(target) {
@@ -821,14 +836,18 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     warmed = true;
     await idle();
     bakeEnv();
-    // i compile against the same kind of target the garage renders into (linear, no tone mapping), otherwise three builds the programs again
-    const prev = renderer.getRenderTarget();
     for (const [sc, cam] of [[scene, camera], [inner.scene, inner.camera]]) {
       await idle();
-      renderer.setRenderTarget(target);
-      const job = renderer.compileAsync ? renderer.compileAsync(sc, cam) : (renderer.compile(sc, cam), Promise.resolve());
-      renderer.setRenderTarget(prev);
-      try { await job; } catch {}
+      const prev = renderer.getRenderTarget();
+      let job;
+      try {
+        renderer.setRenderTarget(target);
+        if (renderer.extensions.has("KHR_parallel_shader_compile")) job = renderer.compileAsync(sc, cam);
+        else renderer.compile(sc, cam);
+      } finally {
+        renderer.setRenderTarget(prev);
+      }
+      if (job) await job.catch(() => {});
     }
     const texs = new Set();
     const grab = (root) => root.traverse((o) => [].concat(o.material || []).forEach((m) => {
@@ -841,14 +860,18 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     for (const t of texs) { if (n++ % 4 === 0) await idle(); try { renderer.initTexture(t); } catch {} }
     const drawAll = async (sc, cam, rt) => {
       await idle();
+      const prev = renderer.getRenderTarget();
       const culled = [];
       sc.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
-      renderer.setRenderTarget(rt);
-      renderer.render(sc, cam);
-      renderer.setRenderTarget(prev);
-      culled.forEach((o) => (o.frustumCulled = true));
+      try {
+        renderer.setRenderTarget(rt);
+        renderer.render(sc, cam);
+      } finally {
+        renderer.setRenderTarget(prev);
+        culled.forEach(o => { o.frustumCulled = true; });
+      }
     };
-    placeCam(camAt(roomKeys(innerWidth < 761), 0.3), { x: 0, y: 0 }, 0);
+    placeCam(camAt(innerWidth < 761 ? portraitKeys : landscapeKeys, 0.3), { x: 0, y: 0 }, 0);
     lightsAt(1, 0, 0);
     carKey.shadow.needsUpdate = true;
     await drawAll(scene, camera, target);
@@ -856,6 +879,24 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     await drawAll(inner.scene, inner.camera, inner.rt);
     await drawAll(inner.scene, inner.camera, target);
     warmDone = true;
+  }
+  const frustum = new THREE.Frustum(), clip = new THREE.Matrix4();
+  const moving = [knot, sculpture].filter(Boolean).map(mesh => {
+    mesh.geometry.computeBoundingSphere();
+    const bound = mesh.geometry.boundingSphere;
+    return new THREE.Sphere(mesh.position, (bound.radius + bound.center.length()) * mesh.scale.x);
+  });
+  function hasMotion(cam) {
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    return moving.some(sphere => frustum.intersectsSphere(sphere));
+  }
+  // i keep the lens live even when neither camera sees a moving object
+  function stillKey() {
+    if (!warmDone || phase.seg !== "room" || power < 1 || renderer.shadowMap.enabled) return null;
+    camera.updateMatrixWorld();
+    if (!calm && (hasMotion(camera) || (!lite && hasMotion(floor.camera)))) return null;
+    return [lastP, camera.position.x, camera.position.y, camera.position.z, camera.fov,
+      term.version, clockTex.version, frameTex?.version].join("|");
   }
   function resize(w, h) {
     camera.aspect = w / h;
@@ -867,6 +908,6 @@ export function createRoom({ renderer, coarse, software, calm, markGeometry, lin
     floor.getRenderTarget().setSize(Math.round(w * s), Math.round(h * s));
   }
   loadCar().catch((e) => console.warn("car", e));
-  const objects = { plinth, floor, carKey, carRim, logoLight, car, whiteKey, whiteFill, hemi };
-  return { objects, inner, phase: () => phase, rects: (w, h) => inner.rects(w, h), hoverRow: (i) => inner.setHover(i), setRows: (r) => inner.setRows(r), get scene() { return view.scene; }, get camera() { return view.camera; }, view: () => view, post, update, resize, pick, hover, activate, warm, get ready() { return carReady; }, get warmDone() { return warmDone; } };
+  const objects = { floor, carKey, carRim, logoLight, car, whiteKey, whiteFill, hemi };
+  return { objects, inner, stillKey, phase: () => phase, rects: (w, h) => inner.rects(w, h), hoverRow: (i) => inner.setHover(i), setRows: (r) => inner.setRows(r), get scene() { return view.scene; }, get camera() { return view.camera; }, view: () => view, post, update, resize, pick, hover, activate, warm, get ready() { return carReady; }, get warmDone() { return warmDone; } };
 }

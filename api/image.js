@@ -1,6 +1,6 @@
 import { rateLimit } from "../lib/http.js";
 
-// i keep the host list closed so the proxy cannot be used to fetch arbitrary urls
+// album art comes from Spotify or Apple Music (stats.fm mixes both), game art from IGDB/Steam/Roblox, avatars from Discord
 const HOSTS = [/^i\.scdn\.co$/, /^is\d+-ssl\.mzstatic\.com$/, /^cdn\.stats\.fm$/, /(^|\.)lastfm\.freetls\.fastly\.net$/, /^images\.igdb\.com$/, /(^|\.)steamstatic\.com$/, /^steamcdn-a\.akamaihd\.net$/, /^cdn\.discordapp\.com$/, /^media\.discordapp\.net$/, /(^|\.)rbxcdn\.com$/];
 
 export default async function image(req, res) {

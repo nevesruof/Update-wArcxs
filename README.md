@@ -1,13 +1,15 @@
 # Take
 
-Página personal de una sola pantalla con escena WebGL (three.js) controlada por el scroll.
+Portfolio con una escena WebGL controlada por scroll. Para abrir la versión 13 en local, usa Node.js 20 o posterior, ejecuta `npm run dev` y entra en `http://localhost:3000`. La prueba del service worker se activa en `http://localhost:3000/?sw`.
+
+El ZIP ya incluye los módulos del navegador. Las funciones de Vercel mantienen la configuración de la v12. Conserva las variables de entorno del despliegue actual y mantén los secretos fuera del proyecto.
 
 ## Estructura
-- `index.html`: HTML, CSS y JS de la página (generado; no editar a mano).
+- `index.html`: HTML, CSS y JS de la página que se sirve al navegador. El paquete v12 no incluía el generador de este archivo. Si vuelves a generarlo, conserva las precargas, las referencias a los módulos locales y los cambios de `tickFlow`.
 - `assets/stage.js`: la escena 3D (sala de paneles, logo cromado, pantallas curvas de cristal, mundo claro, anillos).
 - `assets/mark.bin`: malla 3D del logo (estrella + órbita) generada desde el vector; `assets/mark-lines.json`: sus curvas de nivel para el mundo claro.
 - `assets/mark.svg`, `mark-*.png`: el logo para favicon e iconos.
-- `assets/room.js`: la habitación con el Porsche y el escritorio (se carga sola cuando el visitante se acerca al final).
+- `assets/room.js`: la habitación con el Porsche y el escritorio.
 - `assets/portal.js`: el espacio dentro del monitor, donde están las redes. Se ve a través de la pantalla (portal) y la cámara entra en él sin corte.
 - `assets/car.glb`: Porsche 992 GT3 R de vecarz (Sketchfab), licencia CC BY-NC-SA 4.0, optimizado (54.5 MB → 4.8 MB, 489k → 226k triángulos, texturas WebP 1K, compresión meshopt) y con pintura plateada en lugar de la decoración de carrera. Solo para uso no comercial y con crédito visible (ya está en la sección). La versión modificada queda bajo la misma licencia.
 - `assets/skell/1.jpg … 3.jpg`: imágenes de Skell Client. Son provisionales: reemplázalas por capturas reales (16:9, ~1600×900). Puedes poner más de 3 en `profile.project.visuals`: la composición se recalcula sola.
@@ -38,5 +40,51 @@ Además de la música (lo que suena en Spotify, sincronizado), hay efectos sinte
 La pared LED muestra la portada a pantalla completa (la misma composición de la v9), con la canción que suena ahora (Discord) primero y las últimas de stats.fm después. stats.fm mezcla carátulas de Spotify (i.scdn.co) y Apple Music (is*-ssl.mzstatic.com); las dos pasan por `api/image.js`. Si una canción no tiene portada, se dibuja una funda tipográfica con su título.
 
 ## Garage
-El archivo del carro y el código del garage se descargan durante la intro; el cuarto se arma al terminarla y luego se prepara en segundo plano (reflejos del cuarto encendido, shaders, texturas y un frame fuera de pantalla), así que entrar no congela la página. Si alguien llega antes de que el carro esté, las luces esperan y lo revelan al estar listo.
-El decodificador meshopt corre en el hilo principal: la versión minificada de esm.sh rompe sus propios workers.
+El archivo del carro y el código del garaje se descargan durante la intro. Al terminarla, el sitio prepara los reflejos, las texturas y los shaders en segundo plano. Si alguien llega antes de que el carro esté, las luces esperan y lo revelan al estar listo.
+La geometría se decodifica con Meshopt en `assets/mesh-worker.js`. Si el navegador bloquea el worker, se utiliza el mismo decodificador en el hilo principal. La descarga del modelo comienza a los 1.5 segundos de entrar o antes si se solicita una sección posterior.
+
+## Mantenimiento de la v13
+
+- El logo conserva sus reflejos mientras el entorno esté quieto. El garaje reutiliza el reflejo del suelo durante el pase de transmisión del cristal. La vista 3D solo se reutiliza con luz estable y sin cambios visibles para las cámaras. La lente y el grano continúan en cada fotograma.
+- Los mundos claro y del garaje comparten un búfer porque nunca se mezclan entre sí. Si se introduce una transición directa entre ellos, deberán volver a separarse.
+- Al sustituir `assets/car.glb`, actualiza el valor de `v` en `take-car` en el HTML. Se usan los primeros ocho caracteres del SHA-256. Para publicar cambios de módulos, actualiza sus versiones en los imports, las precargas y `sw.js`. Cambia también `VERSION` en el service worker.
+- `assets/vendor/` contiene Three.js r170, su decodificador Meshopt y Lenis 1.1.13 con las licencias. Solo si quieres regenerarlos, ejecuta desde la raíz los comandos siguientes. El script incluye las clases de Three.js que usan los tres módulos de la escena.
+
+```sh
+npm install --no-save --package-lock=false three@0.170.0 lenis@1.1.13 esbuild@0.25.4
+node scripts/vendor.mjs
+```
+
+## Comprobaciones de la v13
+
+Las mediciones comparan la v12 recibida con la v13 en Chromium 138 con SwiftShader. Se activó la configuración de escritorio con MSAA y bloom para la vista horizontal. En la vista móvil se usó la ruta táctil con renderizado por software. Ambas pruebas usaron DPR 1. Las llamadas de dibujo se midieron con los contadores de Three.js acumulados para todos los pases del fotograma.
+
+| Escena medida | v12 | v13 | Reducción de llamadas |
+| --- | ---: | ---: | ---: |
+| Inicio en reposo, 16 fotogramas de escritorio entre pulsos | 520 | 304 | 41.5 % |
+| Skell con una captura en foco, escritorio | 38 | 29 | 23.7 % |
+| Juegos al 46 % del recorrido, escritorio | 72 | 48 | 33.3 % |
+| Garaje al 58 %, primer fotograma de escritorio | 1,103 | 742 | 32.7 % |
+| Garaje al 58 %, primer fotograma móvil | 338 | 338 | 0 % |
+| Garaje al 58 %, cámara móvil quieta en el siguiente fotograma | 338 | 3 | 99.1 % |
+
+Los recuentos describen esas vistas concretas. El ahorro depende del encuadre, la iluminación, el movimiento y los objetos visibles en los reflejos. Para medir FPS, latencia y consumo en un dispositivo físico hace falta probarlo en ese dispositivo.
+
+### Fidelidad visual
+
+Se compararon los píxeles del canvas WebGL con la misma posición de cámara, tiempo de animación, semilla de partículas y respuestas reales capturadas de las API de presencia, actividad, información de juegos y Stats.fm. El ZIP no incluye esas respuestas. Las pruebas cubrieron la entrada, Skell, juegos, mundo claro, anillos, música, garaje y paso al interior del monitor en ambos sentidos.
+
+| Vista | Pares de imágenes | Píxeles diferentes acumulados | Máximo en una imagen |
+| --- | ---: | ---: | ---: |
+| Escritorio · 896 × 504 | 48 | 219 de 21,676,032 | 40 |
+| Móvil · 390 × 844 | 48 | 202 de 15,799,680 | 151 |
+
+Se encontraron diferencias puntuales, sobre todo en el coche y en el reloj. Repetir la prueba de la v12 también produjo diferencias entre ejecuciones. En una prueba adicional, al repetir cuatro vistas móviles estáticas con y sin reutilizar el fotograma del garaje, los píxeles coincidieron exactamente.
+
+### Comprobaciones funcionales
+
+- Se abrió el menú y se navegó por Skell con teclado. Se recorrieron las escenas hacia adelante y atrás y se verificó la colocación de los siete enlaces finales. En la prueba móvil se comprobó también el giro a horizontal y el modo de movimiento reducido.
+- Se observaron 430 bloques decodificados por el worker y se comprobó su cierre. En una segunda prueba se bloqueó el worker y se verificó la carga del vehículo por la ruta alternativa.
+- Se alternaron doce veces los datos de portadas y juegos. Tras cargar las texturas necesarias, el número de recursos gráficos se estabilizó.
+- Se comprobó que el service worker recupera el modelo completo de la caché sin conexión. El resto de la experiencia sigue dependiendo de servicios externos.
+- Se verificó que la malla del logo, el archivo del vehículo, las imágenes y todos los archivos de `api/` y `lib/` coinciden byte por byte con los de la v12.
