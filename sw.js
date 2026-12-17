@@ -1,5 +1,5 @@
-const VERSION = "take-v17";
-const SHELL = ["/", "/assets/stage.js?v=13", "/assets/mark.svg", "/assets/mark-180.png", "/manifest.webmanifest"];
+const VERSION = "take-v18";
+const SHELL = ["/", "/assets/stage.js?v=14", "/assets/vendor/three-r170.js", "/assets/vendor/lenis-1.1.13.js", "/assets/mark.svg", "/assets/mark-180.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -39,6 +39,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.open(VERSION).then((cache) =>
       cache.match(request).then((saved) => {
+        if (saved && url.pathname.startsWith("/assets/") &&
+            (url.searchParams.has("v") || url.pathname.startsWith("/assets/vendor/"))) return saved;
         const fresh = fetch(request)
           .then((response) => {
             if (response.ok) cache.put(request, response.clone());

@@ -1,5 +1,5 @@
-import * as THREE from "https://esm.sh/three@0.170.0";
-import { Reflector } from "https://esm.sh/three@0.170.0/examples/jsm/objects/Reflector.js";
+import * as THREE from "./vendor/three-r170.js";
+import { Reflector } from "./vendor/three-r170.js";
 
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
@@ -122,7 +122,7 @@ const wallFrag = `
     gl_FragColor = vec4(col*uGlow, 1.0);
   }`;
 
-export function createLinks({ lite, calm }) {
+export function createLinks({ lite, calm, renderer }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 600);
@@ -131,8 +131,9 @@ export function createLinks({ lite, calm }) {
   let R = 17;
   let rows = [];
   let typed = "";
-  let narrow = false;
+  let narrow = innerWidth / innerHeight < 0.9;
   let hover = -1;
+  const groups = [];
   let finalCam = { pos: new THREE.Vector3(0, 2.6, -7), look: new THREE.Vector3(0, 2.3, ZL), fov: 36 };
 
   const termBg = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w * K, GLASS.h * K), new THREE.MeshBasicMaterial({ color: new THREE.Color("#07090b").multiplyScalar(1.3), transparent: true, depthWrite: false }));
@@ -245,6 +246,8 @@ export function createLinks({ lite, calm }) {
   const flatW = GLASS.w * K;
   const flatY = (baseline) => (0.5 - (baseline - SLICE.base + SLICE.h / 2) / GLASS.ch) * GLASS.h * K;
 
+  const flatGeo = new THREE.PlaneGeometry(1, 1);
+  const rowGeo = new THREE.PlaneGeometry(1, 1, 48, 1);
   function makeLine(kind, index) {
     const group = new THREE.Group();
     const slice = sliceTexture((g) => {
@@ -252,13 +255,13 @@ export function createLinks({ lite, calm }) {
       else if (kind === "prompt") { g.fillStyle = "#ff5a1f"; g.fillText(`take@room:~$ ${typed}${typed.length < CMD.length ? "_" : ""}`, TERM.x, SLICE.base); }
       else { g.fillStyle = "#e8ecee"; g.fillText(`  ${rows[index].label.padEnd(14, " ")} ↗`, TERM.x, SLICE.base); }
     });
-    const flat = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: slice, transparent: true, depthWrite: false, color: new THREE.Color(1.3, 1.3, 1.3) }));
+    const flat = new THREE.Mesh(flatGeo, new THREE.MeshBasicMaterial({ map: slice, transparent: true, depthWrite: false, color: new THREE.Color(1.3, 1.3, 1.3) }));
     const full = maskTexture(16, 16);
     const fullMat = rowMaterial(full.t, R);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 48, 1), fullMat);
+    const mesh = new THREE.Mesh(rowGeo, fullMat);
     const mirrorMat = rowMaterial(full.t, R);
     mirrorMat.uniforms.uMirror.value = 1;
-    const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 48, 1), mirrorMat);
+    const mirror = new THREE.Mesh(rowGeo, mirrorMat);
     group.add(flat, mesh);
     scene.add(group, mirror);
     const line = { kind, index, group, flat, slice, mesh, mirror, full, bar: 0, flatPos: new THREE.Vector3(), finalPos: new THREE.Vector3(), size: new THREE.Vector2(1, 1), textEnd: 0 };
@@ -275,7 +278,7 @@ export function createLinks({ lite, calm }) {
     const spec = rowSpec();
     const W = spec.W;
     const Hh = kind === "row" ? spec.H : Math.round((W * spec.small) / rowWidth());
-    if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; }
+    if (c.width !== W || c.height !== Hh) { t.dispose(); c.width = W; c.height = Hh; }
     g.clearRect(0, 0, W, Hh);
     g.fillStyle = "#000";
     g.fillRect(0, 0, W, Hh);
@@ -340,7 +343,14 @@ export function createLinks({ lite, calm }) {
 
   let lines = [];
   function build() {
-    lines.forEach((l) => { scene.remove(l.group, l.mirror); l.slice.dispose(); l.full.t.dispose(); });
+    for (const l of lines) {
+      scene.remove(l.group, l.mirror);
+      l.slice.dispose();
+      l.full.t.dispose();
+      l.mesh.material.dispose();
+      l.flat.material.dispose();
+      l.mirror.material.dispose();
+    }
     lines = [makeLine("header", -1), ...rows.map((_, i) => makeLine("row", i)), makeLine("prompt", -1)];
     lines.forEach((l) => { l.slice.userData.draw(); drawFull(l); });
     layout(narrow, camera.aspect);
@@ -379,7 +389,7 @@ export function createLinks({ lite, calm }) {
   }
 
   const tmp = new THREE.Vector3();
-  function pose({ reveal, space, here, t, dt }) {
+  function pose({ reveal, space, here, t, dt, pointer = { x: 0, y: 0 } }) {
     termBg.material.opacity = 1 - sm(clamp01(space));
     termBg.visible = termBg.material.opacity > 0.002;
     const n = lines.length;
@@ -400,6 +410,7 @@ export function createLinks({ lite, calm }) {
       l.flat.visible = fo > 0.002;
       const fu = sm(clamp01((k - 0.1) / 0.22));
       const u = l.mesh.material.uniforms;
+      l.mesh.visible = fu > 0;
       u.uOpacity.value = fu;
       u.uCurve.value = sm(k) * (calm ? 0 : 1);
       const want = here > 0.98 && l.kind === "row" && l.index === hover ? 1 : 0;
@@ -438,9 +449,13 @@ export function createLinks({ lite, calm }) {
 
   function setRows(next) {
     const same = rows.length === next.length && rows.every((r, i) => r.label === next[i].label);
+    const previous = rows;
     rows = next.map((r) => ({ ...r }));
     if (!same || !lines.length) build();
-    else lines.forEach((l) => { if (l.kind === "row") drawFull(l); });
+    else rows.forEach((r, i) => {
+      const old = previous[i];
+      if (r.detail !== old.detail || r.handle !== old.handle || String(r.accent) !== String(old.accent)) drawFull(lines[i + 1]);
+    });
   }
   function setTyped(s) {
     if (s === typed) return;

@@ -12,11 +12,13 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
 <meta name="take-assets" content="/assets/">
-<meta name="take-car" content="car.glb">
+<meta name="take-car" content="car.glb?v=5379cf41">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="preconnect" href="https://esm.sh" crossorigin>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="/assets/stage.js?v=14">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js">
+<link rel="preload" href="/assets/mark.bin" as="fetch" crossorigin>
+<link rel="preload" href="/assets/mark-lines.json" as="fetch" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Michroma&display=swap" rel="stylesheet">
@@ -126,12 +128,16 @@ section:not([data-in]) .cap { opacity: 0; transform: translateY(16px); }
 .cap h2 { font-weight: 400; font-size: clamp(26px, 7vw, 44px); line-height: 1.08; letter-spacing: -0.01em; }
 .cap .sub { font-size: 12px; color: var(--dim); margin-top: 8px; letter-spacing: 0.06em; }
 .cap .sub:empty { display: none; }
+.kicker { display: none; font-size: 11px; letter-spacing: 0.18em; color: var(--dim); text-transform: uppercase; margin-bottom: 14px; }
 .tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .tags li { font-size: 12px; border: 1px solid var(--line); padding: 4px 10px; border-radius: 3px; letter-spacing: 0.02em; }
 .tags:empty { display: none; }
 .more { display: inline-flex; margin-top: 18px; font-size: 12px; letter-spacing: 0.08em; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
 .lyric { font-size: 14px; color: var(--ink); margin-top: 14px; min-height: 1.4em; opacity: 0.85; transition: opacity 0.4s; }
 .lyric:empty { display: none; }
+.acts { display: flex; gap: 8px; margin-top: 18px; }
+.act { font-size: 12px; border: 1px solid var(--line); padding: 7px 14px; border-radius: 3px; letter-spacing: 0.04em; transition: background 0.3s, color 0.3s; }
+.act:hover { background: var(--ink); color: #000; }
 
 .skell-name { position: absolute; left: var(--edge); bottom: calc(var(--edge) * 1.6 + env(safe-area-inset-bottom)); font-family: var(--brand); font-weight: 400; font-size: clamp(40px, 11.5vw, 150px); line-height: 1.02; letter-spacing: 0.02em; transition: opacity 0.6s, transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1), filter 0.6s; }
 .skell:not([data-in]) .skell-name, .skell:not([data-phase="a"]) .skell-name { opacity: 0; transform: translateY(18px); filter: blur(6px); }
@@ -139,11 +145,13 @@ section:not([data-in]) .cap { opacity: 0; transform: translateY(16px); }
 @media (max-aspect-ratio: 19/20) { .skell .skell-cap { max-width: 520px; } }
 .skell[data-phase="a"] .skell-cap { opacity: 0; transform: translateY(16px); }
 html.skell-focus .skell .skell-cap { opacity: 0; transform: translateY(10px); pointer-events: none; }
+
 .skell .tags { gap: 0; }
 .skell .tags li { border: 0; padding: 0; border-radius: 0; color: var(--dim); }
 .skell .tags li + li::before { content: "/"; margin: 0 10px; color: rgba(241, 243, 244, 0.28); }
 .inspect { display: inline-block; margin-top: 18px; font-size: 12px; letter-spacing: 0.06em; color: var(--ink); opacity: 0.8; transition: opacity 0.3s, transform 0.3s; }
 .inspect:hover, .inspect:focus-visible { opacity: 1; transform: translateX(3px); }
+
 .skell-view { position: absolute; left: 50%; bottom: calc(var(--edge) * 1.1 + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 22px; font-size: 12px; letter-spacing: 0.08em; color: var(--dim); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity 0.5s, transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1); white-space: nowrap; }
 html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .skell-view button { color: var(--ink); padding: 8px 6px; font-size: 13px; opacity: 0.8; transition: opacity 0.3s; }
@@ -176,6 +184,7 @@ html.skell-focus .skell-view { opacity: 1; transform: translate(-50%, 0); pointe
 
 .ignite { position: fixed; inset: 0; z-index: 40; background: #000; transition: opacity 1.1s ease 0.2s, visibility 0s linear 1.3s; }
 .ignite.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+
 .ignite.leaving .ign-ask, .ignite.leaving .ign-line { opacity: 0 !important; transition: opacity 0.22s ease !important; }
 .ign-art { position: absolute; left: 50%; top: 44%; width: min(84vw, 64vh); height: min(84vw, 64vh); transform: translate(-50%, -50%); overflow: visible; }
 .ign-art .g { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; }
@@ -210,6 +219,7 @@ html.stage-off .room-fallback { position: absolute; width: auto; height: auto; c
 .room:not([data-in]) .credit { opacity: 0; }
 html.in-room .bar, html.in-room .progress { mix-blend-mode: difference; color: #fff; }
 html.pointing, html.pointing * { cursor: pointer; }
+
 .dive-links { position: absolute; inset: 0; pointer-events: none; }
 .dive-links a { position: absolute; left: 0; top: 0; display: block; color: transparent; font-size: 1px; line-height: 1; overflow: hidden; white-space: nowrap; border-radius: 2px; outline: none; -webkit-tap-highlight-color: transparent; }
 .dive-links:not(.placed) a { visibility: hidden; }
@@ -442,6 +452,7 @@ html.stage-off .dive-links, html.stage-off .dive-base, html.stage-off .inspect, 
 window.takeProfile = profile;
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const arrow = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 
 function esc(value) {
   return String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -614,9 +625,6 @@ function setMuted(muted) {
 
 function paintSound() {
   const button = $("sound");
-  const state = `${music.muted}|${music.playing || Boolean(manual.audio && !clip.paused)}`;
-  if (button.dataset.state === state) return;
-  button.dataset.state = state;
   button.setAttribute("aria-pressed", String(!music.muted));
   button.setAttribute("aria-label", music.muted ? "Turn the sound on" : "Turn the sound off");
   button.title = music.muted ? "Sound on (M)" : "Sound off (M)";
@@ -734,7 +742,6 @@ const sfx = (() => {
     if (!sounds[name] || !level() || document.hidden) return;
     const c = ensure();
     if (!c) return;
-    // i wait here because the first sound can come while the context is still waking up from the click
     if (c.state !== "running") { if (resuming) resuming.then(() => c.state === "running" && play(name, opts)); return; }
     const now = c.currentTime;
     const gap = { key: 0.03, tick: 0.05, light: 0.05 }[name] || 0.2;
@@ -1242,7 +1249,7 @@ function dominantHue(image) {
     const chroma = max - min;
     if (chroma < 0.08 || light < 0.1 || light > 0.92) continue;
     const saturation = chroma / (1 - Math.abs(2 * light - 1));
-    let hue;
+    let hue = 0;
     if (max === r) hue = ((g - b) / chroma) % 6;
     else if (max === g) hue = (b - r) / chroma + 2;
     else hue = (r - g) / chroma + 4;
@@ -1418,7 +1425,6 @@ function followCover() {
 }
 
 const plays = { items: [], recent: [], focus: 0, sig: "" };
-// i ask Apple Music for a bigger cover: stats.fm hands out 768 px and the LED wall needs more
 function sharpCover(url) {
   return /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(url || "") ? url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, "/1200x1200bb.jpg") : url || "";
 }
@@ -1465,6 +1471,7 @@ function composePlays() {
   if (!items.length || sig === plays.sig) return;
   plays.sig = sig;
   plays.items = items;
+  flow.dirty = true;
   plays.focus = Math.min(plays.focus, items.length - 1);
   showSection("listening", true);
   stageCall("listening", items.map((item) => ({ title: item.title, artist: item.artist, image: via(item.image) })));
@@ -1532,6 +1539,7 @@ function renderGames() {
   const sig = items.map((item) => `${item.title}|${item.image}`).join("\n");
   const changed = sig !== games.items.map((item) => `${item.title}|${item.image}`).join("\n");
   games.items = items;
+  flow.dirty = true;
   showSection("playing", items.length > 0);
   if (!items.length) return;
   if (changed) stageCall("playing", items.map((item) => ({ title: item.title, image: via(item.image) })));
@@ -1587,8 +1595,8 @@ function sizeSections() {
   flow.dirty = true;
 }
 function measure() {
-  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight, sp: el.classList.contains("statement") }));
-  flow.docH = document.documentElement.scrollHeight;
+  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight }));
+  flow.range = html.scrollHeight - flow.vh;
   flow.dirty = false;
 }
 function showSection(id, on) {
@@ -1601,12 +1609,14 @@ function showSection(id, on) {
 const captionRange = {
   kv: [0, 0.5], skell: [0.06, 0.88], playing: [0.04, 0.96], break: [0.3, 0.95], build: [0.1, 0.6], listening: [0.03, 0.96], room: [0.12, 0.96], links: [0.9, 1.1]
 };
-const progressBar = document.getElementById("progress");
+const progressBar = $("progress");
 function tickFlow() {
-  if (flow.dirty) measure();
+  const dirty = flow.dirty;
+  if (dirty) measure();
   const y = flow.lenis ? flow.lenis.animatedScroll : window.scrollY;
   flow.sy = flow.lenis ? y : flow.sy + (y - flow.sy) * 0.35;
   if (Math.abs(y - flow.sy) < 0.1) flow.sy = y;
+  if (!dirty && window.takeScroll?.y === flow.sy) return;
   let index = 0;
   for (let i = 0; i < flow.list.length; i++) if (flow.list[i].top <= flow.sy + 1) index = i;
   const cur = flow.list[index];
@@ -1621,7 +1631,7 @@ function tickFlow() {
   flow.index = index;
   flow.list.forEach((item, i) => {
     const range = captionRange[item.name];
-    const on = i === index && range && p >= range[0] && p <= range[1];
+    const on = Boolean(i === index && range && p >= range[0] && p <= range[1]);
     if (on !== item.el.hasAttribute("data-in")) item.el.toggleAttribute("data-in", on);
   });
   if (cur.name === "skell") {
@@ -1643,18 +1653,18 @@ function tickFlow() {
       paintTrack();
     }
   }
-  // i write these only where they are read: on <html> every frame they restyled the whole page
-  if (cur.sp) {
-    const sp = p.toFixed(3);
-    if (cur.lastSp !== sp) { cur.lastSp = sp; cur.el.style.setProperty("--sp", sp); }
-  }
+  if (cur.name === "break" || cur.name === "build") cur.el.style.setProperty("--sp", p.toFixed(3));
   html.classList.toggle("light", (cur.name === "break" && p > 0.16) || (cur.name === "build" && p < 0.66));
   html.classList.toggle("on-top", cur.name === "kv" && p < 0.04);
-  const doc = flow.docH - flow.vh;
-  const prog = (doc > 0 ? flow.sy / doc : 0).toFixed(4);
-  if (flow.prog !== prog) { flow.prog = prog; progressBar.style.setProperty("--prog", prog); }
+  progressBar.style.setProperty("--prog", (flow.range > 0 ? flow.sy / flow.range : 0).toFixed(4));
   window.takeScroll = { y: flow.sy, name: flow.name, p, prevName: flow.prevName, index };
 }
+window.takeFlow = flow;
+window.takeJump = (y) => {
+  if (flow.lenis) flow.lenis.scrollTo(y, { immediate: true, force: true });
+  else window.scrollTo(0, y);
+  flow.sy = y;
+};
 function loopFlow() {
   tickFlow();
   requestAnimationFrame(loopFlow);
@@ -1861,7 +1871,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=13"></script>
-<script type="module">import Lenis from "https://cdn.jsdelivr.net/npm/lenis@1.1.13/+esm"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
+<script type="module" src="/assets/stage.js?v=14"></script>
+<script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>
