@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=19">
-<link rel="modulepreload" href="/assets/kit.js?v=19">
-<link rel="modulepreload" href="/assets/hall.js?v=19">
-<link rel="modulepreload" href="/assets/cut.js?v=19">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=19">
+<link rel="modulepreload" href="/assets/stage.js?v=20">
+<link rel="modulepreload" href="/assets/kit.js?v=20">
+<link rel="modulepreload" href="/assets/hall.js?v=20">
+<link rel="modulepreload" href="/assets/cut.js?v=20">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=20">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Michroma&display=swap" rel="stylesheet">
@@ -27,6 +27,8 @@
 <style>
 @font-face { font-family: "Take Tall"; src: url(/assets/fonts/tall.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
 @font-face { font-family: "Take Text"; src: url(/assets/fonts/text.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Take Script"; src: url(/assets/fonts/script.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Take Fell"; src: url(/assets/fonts/fell.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Take Mono"; src: url(/assets/fonts/mono.woff2) format("woff2"); font-weight: 400 600; font-display: swap; }
 :root {
   --vh: 1vh;
@@ -41,7 +43,7 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: #000; color: var(--ink); font-family: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-html[data-room="objects"] .bar, html[data-room="objects"] .rooms, html[data-room="desk"] .bar { color: #f0efec; mix-blend-mode: difference; }
+html[data-room="objects"] .bar, html[data-room="objects"] .rooms, html[data-room="desk"] .bar, html[data-room="listening"] .bar { color: #f0efec; mix-blend-mode: difference; }
 html[data-room="objects"] { --ink: #0c0c0d; --dim: rgba(12, 12, 13, 0.62); --line: rgba(12, 12, 13, 0.4); }
 body { overflow-x: clip; }
 html.lenis, html.lenis body { height: auto; }
@@ -72,6 +74,11 @@ html.stage-off .fallback-art:not([src]) { display: none; }
 html:not(.entered) .bar, html:not(.entered) .rooms { opacity: 0; }
 .brand { display: flex; align-items: center; }
 .brand svg { width: 103px; height: 24px; fill: currentColor; }
+/* the same hat of the big letters, once they are gone. it stays out of the bar because the bar inverts its colors in some rooms */
+.hat { display: none; position: fixed; z-index: 21; left: calc(var(--edge) + 5.6px); top: calc(var(--edge) * 0.8 + env(safe-area-inset-top) - 4.6px); width: 18px; aspect-ratio: 1.16; background: url(/assets/winter/hat.webp) 50% 50% / contain no-repeat; pointer-events: none; transition: opacity 0.16s; }
+html.winter .hat { display: block; }
+html.hat-up[data-room="kv"] .hat, html:not(.entered) .hat { opacity: 0; }
+html:not([data-room="kv"]) .hat { transform: none !important; }
 .bar-end { display: flex; gap: 26px; align-items: center; font-size: 12px; }
 .bar-end button { min-height: 32px; display: flex; align-items: center; gap: 8px; }
 .sound b { display: flex; gap: 2px; align-items: flex-end; height: 11px; }
@@ -166,35 +173,29 @@ html.stage-on .game-cap h2 { position: absolute; width: 1px; height: 1px; overfl
 .object-cap .credit { position: static; margin-top: 12px; }
 
 .listen-cap { right: calc(var(--edge) * 3); }
-.listen-cap h2 { cursor: pointer; max-width: 10ch; text-shadow: 0 0 60px rgba(0, 0, 0, 0.5); }
-.listen-cap .facts { color: #fff; }
+.listen-cap h2 { cursor: pointer; max-width: 11ch; font-size: clamp(44px, 6.6vw, 112px); }
+.listen-cap .facts { color: #fff; margin-top: 12px; }
 .listen-cap .facts span + span::before { content: ", "; }
 .listen-cap .facts span:empty + span::before, .listen-cap .facts span:empty::before { content: ""; }
-.lyric-big { position: absolute; left: var(--edge); right: var(--edge); top: 24%; font-weight: 600; font-size: clamp(22px, 3.6vw, 46px); line-height: 1.24; color: #fff; }
-.lyric-big span { background: #050505; padding: 0.04em 0.22em 0.08em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.listen:not([data-in]) .lyric-big { opacity: 0; }
+.listen-cap .lyric { max-width: 26ch; margin-bottom: 16px; font-size: clamp(15px, 1.5vw, 22px); line-height: 1.35; color: rgba(255, 255, 255, 0.78); text-wrap: balance; }
+.listen-cap .lyric:empty { display: none; }
 
 .credit { position: absolute; left: var(--edge); bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom)); font-size: 10px; line-height: 1.6; color: var(--dim); transition: opacity 0.6s; }
 .credit a { border-bottom: 1px solid var(--line); }
 section:not([data-in]) .credit { opacity: 0; }
 
-.dive-links { position: absolute; inset: 0; pointer-events: none; }
+.dive-links, main .dive-links { position: absolute; inset: 0; pointer-events: none; }
 .dive-links a { position: absolute; left: 0; top: 0; display: block; color: transparent; font-size: 1px; line-height: 1; overflow: hidden; white-space: nowrap; outline: none; -webkit-tap-highlight-color: transparent; }
 .dive-links:not(.placed) a { visibility: hidden; }
 .dive-links a, main .dive-links a { pointer-events: none; }
-html.links-ready .dive-links a { pointer-events: auto; cursor: pointer; }
+html.links-ready main .dive-links a { pointer-events: auto; cursor: pointer; }
 .dive-links a:focus-visible { box-shadow: 0 0 0 1px rgba(241, 243, 244, 0.85); }
-.dive-base { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: baseline; gap: 18px; font-size: 11px; color: var(--dim); opacity: 0; transition: opacity 0.5s; pointer-events: none; }
-.dive-base ul { list-style: none; display: flex; gap: 22px; }
-.dive-base p { display: flex; gap: 22px; }
-.dive-base a { color: var(--ink); }
-html.links-ready .dive-base { opacity: 1; pointer-events: auto; }
 html.stage-off #objects, html.stage-off #garage { display: none; }
 html.stage-off #deskText { position: absolute; inset: 90px var(--edge) var(--base); width: auto; height: auto; clip: auto; white-space: normal; overflow: auto; columns: 2 320px; column-gap: 40px; font-size: 14px; line-height: 1.5; pointer-events: auto; }
 html.stage-off #deskText h2 { font-weight: 700; font-stretch: 62%; font-size: clamp(60px, 11.5vw, 176px); line-height: 0.84; margin-bottom: 26px; }
 html.stage-off #deskText h3 { font-size: 15px; margin-top: 14px; }
 html.stage-off #deskText li { list-style: none; border-top: 1px solid var(--line); padding: 7px 0; break-inside: avoid; }
-html.stage-off .dive-links, html.stage-off .dive-base, html.stage-off .viewer, html.stage-off #skellInspect { display: none; }
+html.stage-off .dive-links, html.stage-off .viewer, html.stage-off #skellInspect { display: none; }
 
 .room-fallback { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 html.stage-off .room-fallback { width: auto; height: auto; clip: auto; left: var(--edge); right: var(--edge); bottom: var(--base); display: grid; gap: 24px; }
@@ -219,11 +220,40 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 .ign-ask #igniteOn { border-color: var(--hot); }
 
 .layer { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.8); display: grid; place-items: center; padding: var(--edge); }
-.letter { width: min(520px, 100%); max-height: 86vh; overflow: auto; background: #efece4; color: #141414; padding: 26px 26px 30px; }
-.letter header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 18px; }
-.letter img { width: 100%; margin-bottom: 18px; }
-.letter p { font-size: 16px; line-height: 1.55; margin-bottom: 12px; }
-.letter .sign { margin-top: 16px; font-weight: 600; }
+.layer { transition: background 0.6s; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+/* a sheet folded in three. everything on it is measured against its own width, so it is the same letter on a phone and on a desk */
+.letter { --w: max(min(92vw, calc(88dvh / 1.5), 640px), min(92vw, 360px)); flex: none; margin: auto; position: relative; width: var(--w); height: calc(var(--w) * 1.5); perspective: calc(var(--w) * 3.2); container-type: inline-size; filter: drop-shadow(0 calc(var(--w) * 0.05) calc(var(--w) * 0.07) rgba(0, 0, 0, 0.55)); }
+.letter .third { position: absolute; left: 0; width: 100%; height: calc(33.34% + 1px); transform-style: preserve-3d; }
+.letter .third:nth-child(1) { top: 0; transform-origin: 50% 100%; animation: fold-top 0.95s cubic-bezier(0.45, 0.05, 0.2, 1) 0.5s backwards; z-index: 3; }
+.letter .third:nth-child(2) { top: 33.33%; }
+.letter .third:nth-child(3) { top: 66.66%; transform-origin: 50% 0; animation: fold-low 0.9s cubic-bezier(0.45, 0.05, 0.2, 1) 0.95s backwards; z-index: 2; }
+@keyframes fold-top { from { transform: rotateX(-179.6deg); } }
+@keyframes fold-low { from { transform: rotateX(179.2deg); } }
+.letter .face, .letter .back { position: absolute; inset: 0; overflow: hidden; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.letter .back { transform: rotateX(180deg); background: url(/assets/letter/paper.webp) 50% 50% / 100% 300%; }
+.letter .back::after, .letter .face::after { content: ""; position: absolute; inset: 0; background: #1a120a; opacity: 0; }
+.letter .third:nth-child(1) .face::after { animation: shade 0.95s linear 0.5s backwards; }
+.letter .third:nth-child(3) .face::after { animation: shade 0.9s linear 0.95s backwards; }
+@keyframes shade { from { opacity: 0.62; } 55% { opacity: 0.42; } }
+.letter .page { position: absolute; left: 0; top: 0; width: 100cqw; height: 150cqw; background: url(/assets/letter/paper.webp) 0 0 / 100% 100%; color: #20253a; }
+.letter .third:nth-child(2) .page { top: -50cqw; }
+.letter .third:nth-child(3) .page { top: -100cqw; }
+.letter .hello { position: absolute; left: 12.5cqw; top: 29cqw; font: 17cqw/1 "Take Script", cursive; transform: rotate(-2.4deg); white-space: nowrap; }
+.letter .words { position: absolute; left: 13cqw; right: 12cqw; top: 53.5cqw; font: 4.7cqw/1.54 "Take Fell", Georgia, serif; font-feature-settings: "liga", "kern"; text-shadow: 0 0.09cqw 0 rgba(255, 252, 244, 0.85); hyphens: none; text-wrap: pretty; }
+.letter .words p { margin-bottom: 3.1cqw; }
+.letter .words p:last-child { margin-bottom: 0; }
+.letter .sign { position: absolute; right: 14cqw; top: 123.5cqw; font: 15cqw/1 "Take Script", cursive; transform: rotate(-4deg); }
+.letter .sign svg { position: absolute; left: -7cqw; top: 11.6cqw; width: 33cqw; height: 5.4cqw; overflow: visible; fill: none; stroke: currentColor; stroke-width: 0.42cqw; stroke-linecap: round; stroke-dasharray: 1; }
+/* the photo is loose, it was only held by the clip */
+.letter .photo { position: absolute; z-index: 5; right: 7.5cqw; top: 6.5cqw; width: 40cqw; padding: 1.5cqw 1.5cqw 4.4cqw; background: linear-gradient(160deg, #fdfcf8, #efece4); transform: rotate(3.6deg); box-shadow: 0 0.3cqw 0.6cqw rgba(40, 26, 12, 0.3), 0 1.6cqw 3.4cqw rgba(40, 26, 12, 0.24); animation: drop-in 0.7s cubic-bezier(0.2, 0.75, 0.25, 1) 1.75s backwards; }
+@keyframes drop-in { from { opacity: 0; transform: translate(7cqw, -12cqw) rotate(12deg); } }
+.letter .photo img { width: 100%; aspect-ratio: 34 / 19; object-fit: cover; background: #15130f; filter: saturate(0.82) contrast(1.02) sepia(0.08); }
+.letter .clip { position: absolute; left: 14%; top: -4.2cqw; width: 4.4cqw; height: 12.4cqw; overflow: visible; filter: drop-shadow(0.3cqw 0.5cqw 0.4cqw rgba(30, 20, 10, 0.42)); }
+.letter-close { position: fixed; z-index: 1; right: calc(var(--edge) * 1); top: calc(var(--edge) * 0.8 + env(safe-area-inset-top)); min-height: 32px; font-size: 12px; color: #f0efec; }
+.letter.closing { animation: put-back 0.36s cubic-bezier(0.6, 0, 0.9, 0.4) forwards; }
+.letter:not(.closing) { animation: take-out 0.7s cubic-bezier(0.16, 0.84, 0.2, 1) backwards; }
+@keyframes take-out { from { opacity: 0; transform: translateY(46vh) rotate(-5deg) scale(0.82); } }
+@keyframes put-back { to { opacity: 0; transform: translateY(24vh) rotate(-3deg) scale(0.9); } }
 
 @media (max-width: 760px) {
   .ign-foot { flex-direction: column; }
@@ -237,8 +267,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   .lede { font-size: 15px; }
   html { --small: 0.46; }
   .menu-main li { font-size: clamp(29px, 4.6vh, 44px); }
-  .dive-base { flex-direction: column; gap: 6px; }
-  .lyric-big { top: 16%; }
+  .listen-cap h2 { font-size: clamp(40px, 13.4vw, 84px); max-width: 9ch; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .ignite { --size: 26.1vh; --high: 45.1vh; }
@@ -272,6 +301,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   </div>
 </div>
 
+<span class="hat" id="hat" aria-hidden="true"></span>
 <header class="bar" data-ui>
   <a class="brand" href="#top" aria-label="Take, back to top"><svg aria-hidden="true"><use href="#wordmark"/></svg></a>
   <div class="bar-end">
@@ -357,10 +387,10 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     <div class="pin">
       <img class="fallback-art square" id="trackArt" alt="">
       <div class="cap listen-cap">
+        <p class="lyric" id="trackLyric" aria-live="polite"></p>
         <h2 id="trackTitle" data-ui tabindex="0" role="button"></h2>
         <p class="facts mono"><span id="trackArtist"></span><span id="trackWhen"></span></p>
       </div>
-      <p class="lyric-big" id="trackLyric" aria-live="polite"></p>
     </div>
   </section>
 
@@ -373,10 +403,6 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   <section class="dive" id="contact" data-scene="links" data-h="8">
     <div class="pin">
       <nav class="dive-links" id="diveLinks" aria-label="Links" data-ui></nav>
-      <footer class="dive-base mono" data-ui>
-        <ul><li><a href="/now">now</a></li><li><a href="/uses">uses</a></li></ul>
-        <p><span id="diveClock"></span><span>© <span id="diveYear"></span> Take</span></p>
-      </footer>
       <div class="room-fallback" data-ui>
         <a class="mail" id="mail" href="#"></a>
         <ul class="links mono" id="links"></ul>
@@ -391,13 +417,9 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   </section>
 </main>
 
-<div class="layer" id="letter" hidden data-ui>
-  <article class="letter" role="dialog" aria-modal="true" aria-labelledby="letterTo">
-    <header><p class="mono" id="letterTo"></p><button class="mono" id="letterClose" type="button">close</button></header>
-    <img id="letterGif" alt="" hidden>
-    <div id="letterBody"></div>
-    <p class="sign" id="letterSign"></p>
-  </article>
+<div class="layer" id="letter" role="dialog" aria-modal="true" hidden data-ui data-lenis-prevent>
+  <article class="letter" id="letterSheet"></article>
+  <button class="mono letter-close" id="letterClose" type="button">close</button>
 </div>
 
 <script>const profile = {
@@ -450,16 +472,26 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   letter: {
     to: "for Matheo",
     gif: "assets/letter.gif",
+    hello: "Matheo,",
     lines: [
-      "Matheo,",
-      "I don't say this enough, so I'm putting it in writing: your friendship means a lot to me. You've been around for the good days and the stupid ones, and I never took that for granted.",
-      "Thanks for being real with me, for the laughs, and for sticking around. I appreciate you, bro."
+      "I don’t say this enough, so this time I’m putting it in writing: your friendship means a lot to me.",
+      "You’ve been there for the good days and for the stupid ones, and I’ve never taken any of it for granted.",
+      "Thank you for being real with me, for every laugh, and for sticking around.",
+      "I appreciate you, bro."
     ],
-    sign: "— Take"
+    sign: "Take"
   }
 };
 
 window.takeProfile = profile;
+// the hat, the snow and one page of the board. it starts and ends on its own, by the calendar of where i live
+window.takeSeason = (() => {
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: profile.timezone }).format(new Date()).split("-").map(Number);
+  const wait = (what, days) => [what, days === 1 ? "TOMORROW" : `IN ${days} DAYS`, ""];
+  if (month === 12) return day < 25 ? wait("CHRISTMAS", 25 - day) : day === 25 ? ["MERRY CHRISTMAS", "", ""] : wait("NEW YEAR", 32 - day);
+  return month === 1 && day < 7 ? ["HAPPY NEW YEAR", String(year), ""] : null;
+})();
+document.documentElement.classList.toggle("winter", Boolean(window.takeSeason));
 const $ = (id) => document.getElementById(id);
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1296,7 +1328,7 @@ function paintLyric(text) {
   if (now) now.textContent = text;
   const item = plays.items[plays.focus];
   const live = item && dock.song && fold(dock.song.title) === fold(item.title);
-  $("trackLyric").innerHTML = live && text ? `<span>${esc(text)}</span>` : "";
+  $("trackLyric").textContent = live ? text : "";
 }
 
 const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline", unknown: "" };
@@ -1422,7 +1454,7 @@ function paintDesk() {
     custom: live.custom,
     song: plays.items[0] ? { title: plays.items[0].title, artist: plays.items[0].artist, live: Boolean(dock.song) } : null,
     games: games.items.map((item) => ({ title: item.title, time: item.total >= 60000 ? durationText(item.total) : "", active: item.active })),
-    captures: profile.project.visuals,
+    captures: [...profile.project.visuals.slice(0, 2), "/assets/desk/wall.webp"],
     now: profile.now,
     uses: profile.uses,
     letter: profile.letter ? profile.letter.to : ""
@@ -1507,7 +1539,7 @@ function paintTrack(note) {
   $("trackTitle").textContent = item.title;
   $("trackTitle").setAttribute("aria-label", `${mine ? "Stop" : "Play a preview of"} ${item.title} by ${item.artist}`);
   $("trackArtist").textContent = item.artist;
-  $("trackLyric").innerHTML = current && currentLyric() ? `<span>${esc(currentLyric())}</span>` : "";
+  $("trackLyric").textContent = current ? currentLyric() : "";
   const art = via(item.image);
   if (!art) $("trackArt").removeAttribute("src");
   else if ($("trackArt").getAttribute("src") !== art) $("trackArt").src = art;
@@ -1588,7 +1620,7 @@ function setVh(force) {
 function sizeOf(section) {
   const h = section.dataset.h;
   if (h === "games") return 2.7 + 1.1 * Math.max(1, games.items.length);
-  if (h === "listening") return 1.4 + 0.9 * Math.max(1, plays.items.length);
+  if (h === "listening") return 1.1 + Math.max(1, plays.items.length);
   return Number(h) || 1;
 }
 function sizeSections() {
@@ -1610,7 +1642,7 @@ function showSection(id, on) {
   sizeSections();
 }
 const captionRange = {
-  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.03, 0.88], desk: [0, 1], links: [0.9, 1.1]
+  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.08, 0.9], desk: [0, 1], links: [0.72, 1.1]
 };
 const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", garage: "garage", listening: "music", desk: "desk", links: "links" };
 const focusOf = {
@@ -1628,8 +1660,7 @@ const focusOf = {
     paintPiece();
   },
   listening: (p) => {
-    const pos = Math.min(1, Math.max(0, p * 1.18 - 0.05)) * (plays.items.length - 1 + 0.001);
-    const next = Math.min(plays.items.length - 1, Math.floor(pos + 0.4));
+    const n = plays.items.length, next = Math.min(n - 1, Math.max(0, Math.floor(p * (1.1 + n) - 0.6 + 0.12)));
     if (next < 0 || next === plays.focus) return;
     plays.focus = next;
     paintTrack();
@@ -1708,7 +1739,7 @@ function setupFlow() {
 }
 
 // where to stand in each room the first time it is seen, instead of the doorway the scroll goes through
-const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: 0.1, desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 1 };
+const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: () => 0.95 / (1.1 + Math.max(1, plays.items.length)), desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 0.77 };
 const placeOf = (name) => (typeof standAt[name] === "function" ? standAt[name]() : standAt[name] || 0);
 const menu = { wait: 0 };
 function jump(name) {
@@ -1796,8 +1827,7 @@ function setupMenu() {
 function renderStatic() {
   $("links").innerHTML = profile.links.map((link) => `<li><a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)} ↗</a></li>`).join("");
   const dive = [...profile.links, ...(profile.mail ? [{ label: "mail", handle: profile.mail, href: `mailto:${profile.mail}` }] : [])];
-  $("diveLinks").innerHTML = dive.map((link) => `<a href="${esc(link.href)}"${link.href.startsWith("mailto:") ? "" : ' target="_blank" rel="noopener"'}>${esc(link.label)}${link.handle ? ` ${esc(link.handle)}` : ""}</a>`).join("");
-  $("diveYear").textContent = String(new Date().getFullYear());
+  $("diveLinks").innerHTML = dive.map((link) => `<a href="${esc(link.href)}"${link.href.startsWith("mailto:") ? "" : ' target="_blank" rel="noopener"'}>${esc(link.label)}${link.handle ? ` ${esc(link.handle)}` : ""}</a>`).join("") + '<a href="/now">now</a><a href="/uses">uses</a><a href="#listening">what is playing</a>';
   $("mail").href = `mailto:${profile.mail}`;
   $("mail").textContent = profile.mail;
   $("year").textContent = String(new Date().getFullYear());
@@ -1816,32 +1846,43 @@ function setupClock() {
   } catch {
     return;
   }
-  const paint = () => ($("clock").textContent = $("diveClock").textContent = `${profile.place.toLowerCase()} · ${format.format(new Date()).toLowerCase()}`);
+  const paint = () => ($("clock").textContent = `${profile.place.toLowerCase()} · ${format.format(new Date()).toLowerCase()}`);
   paint();
   setInterval(paint, 30000);
 }
 function setupLetter() {
   const data = profile.letter;
   if (!data) return;
-  const layer = $("letter"), opener = $("letterOpen"), gif = $("letterGif");
+  const layer = $("letter"), opener = $("letterOpen"), sheet = $("letterSheet");
   opener.textContent = `a letter ${data.to}`;
   opener.hidden = false;
-  $("letterTo").textContent = data.to;
-  $("letterSign").textContent = data.sign;
-  $("letterBody").innerHTML = data.lines.map((line) => `<p>${esc(line)}</p>`).join("");
-  gif.addEventListener("error", () => (gif.hidden = true));
+  layer.setAttribute("aria-label", `a letter ${data.to}`);
+  const page = `<div class="page"><p class="hello">${esc(data.hello)}</p><div class="words">${data.lines.map((line) => `<p>${esc(line)}</p>`).join("")}</div><p class="sign">${esc(data.sign)}<svg viewBox="0 0 370 60" aria-hidden="true"><path pathLength="1" d="M6,34C92,12 214,6 356,16C262,20 158,30 96,50C168,38 236,34 300,36"/></svg></p></div>`;
+  // each third is a window to the same page. only the middle one speaks to a screen reader
+  const third = (i) => `<div class="third"${i === 1 ? "" : ' aria-hidden="true"'}><div class="face">${page}</div>${i === 1 ? "" : '<div class="back"></div>'}</div>`;
+  const clip = '<svg class="clip" viewBox="0 0 44 124" aria-hidden="true"><defs><linearGradient id="clipSteel" x1="0" x2="1" y1="0" y2="0.3"><stop offset="0" stop-color="#6e7276"/><stop offset="0.28" stop-color="#f7f9fa"/><stop offset="0.5" stop-color="#8f9498"/><stop offset="0.74" stop-color="#fdfefe"/><stop offset="1" stop-color="#6a6e72"/></linearGradient></defs><path d="M30,42V94C30,108 14,108 14,94V22C14,2 38,2 38,22V100C38,124 6,124 6,100V40" fill="none" stroke="url(#clipSteel)" stroke-width="3.6" stroke-linecap="round"/></svg>';
   const close = () => {
-    layer.hidden = true;
-    gif.removeAttribute("src");
-    opener.focus();
+    if (sheet.classList.contains("closing")) return;
+    sheet.classList.add("closing");
+    layer.style.background = "transparent";
+    sfx.play("paper");
+    setTimeout(() => {
+      layer.hidden = true;
+      layer.style.background = "";
+      sheet.classList.remove("closing");
+      sheet.innerHTML = "";
+      opener.focus({ preventScroll: true });
+    }, calm ? 0 : 340);
   };
-  opener.addEventListener("click", () => {
-    if (data.gif) {
-      gif.src = data.gif;
-      gif.hidden = false;
-    }
+  opener.addEventListener("click", async () => {
+    // the ink has to be there before the paper opens
+    await Promise.race([Promise.all(['17px "Take Script"', '17px "Take Fell"'].map((font) => document.fonts.load(font))), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
+    sheet.innerHTML = [0, 1, 2].map(third).join("") + (data.gif ? `<figure class="photo"><img src="${esc(data.gif)}" alt="">${clip}</figure>` : "");
+    sheet.querySelector("img")?.addEventListener("error", (event) => event.target.closest("figure").remove());
     layer.hidden = false;
-    $("letterClose").focus();
+    sfx.play("paper");
+    if (!calm) [500, 950].forEach((ms) => setTimeout(() => !layer.hidden && sfx.play("paper"), ms + 120));
+    $("letterClose").focus({ preventScroll: true });
   });
   $("letterClose").addEventListener("click", close);
   layer.addEventListener("click", (event) => event.target === layer && close());
@@ -1915,7 +1956,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=19"></script>
+<script type="module" src="/assets/stage.js?v=20"></script>
 <script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=19";
-import { loadPorsche, PROFILE } from "./porsche.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=20";
+import { loadPorsche, PROFILE } from "./porsche.js?v=20";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
 // the way out: concrete frames every GAP metres until the door at EXIT

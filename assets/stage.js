@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=19";
-import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=19";
-import { createHall } from "./hall.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=20";
+import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=20";
+import { createHall } from "./hall.js?v=20";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -220,13 +220,14 @@ const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const makers = {
-  skell: () => import("./skell.js?v=19").then((m) => m.createSkell(shared)),
-  games: () => import("./games.js?v=19").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=19").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=19").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=19").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=20").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=20").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=20").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=20").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=20").then((m) => m.createGarage(shared)),
+  desk: () => import("./desk.js?v=20").then((m) => m.createDesk(shared)),
 };
-const roomOf = (name) => ({ kv: "hall", listening: "hall", links: "desk" })[name] || name;
+const roomOf = (name) => ({ kv: "hall", listening: "music", links: "desk" })[name] || name;
 const jobs = new Map();
 function room(name) {
   if (rooms[name]) return Promise.resolve(rooms[name]);
@@ -241,13 +242,14 @@ function room(name) {
   }
   return jobs.get(name);
 }
-const extras = { rows: null, desk: null };
+const extras = { rows: null, desk: null, live: false };
 function feed(name) {
   const it = rooms[name];
   if (!it) return;
   if (name === "skell" && lists.skell.length) it.setCaptures(lists.skell);
-  if (name === "games") { if (lists.skell.length) it.setLast(lists.skell.at(-1)); if (lists.playing.length) it.setGames(lists.playing); }
-  if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(hall.cover); }
+  if (name === "games") { if (lists.skell.length) it.setLast(lists.skell[0]); if (lists.playing.length) it.setGames(lists.playing); }
+  if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(lists.listening.at(-1)?.texture || null, lists.listening[0]?.texture); }
+  if (name === "music") { if (lists.listening.length) it.setCovers(lists.listening, release); it.setLive(extras.live); }
 }
 async function warm(made) {
   for (const { scene, camera } of made.views ? made.views() : [made]) await prepare(scene, camera);
@@ -260,19 +262,18 @@ const plan = {
   skell: (p) => ({ a: p > 0.976 && rooms.games?.ready ? ["games", "games", 0] : ["skell", "skell", p] }),
   games: (p) => { const out = rooms.games?.out(p) || 0; return { a: ["games", "games", p], b: out > 0.286 ? ["objects", "objects", band(out, 0.286, 1) - 1] : null, mode: SLIT, k: band(out, 0.32, 1) }; },
   objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
-  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["hall", "cover", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
-  listening: (p) => ({ a: ["hall", "cover", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
+  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["music", "music", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
+  listening: (p) => ({ a: ["music", "music", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
   desk: (p) => ({ a: ["desk", "desk", p] }),
   links: (p) => ({ a: ["desk", "links", p] }),
 };
-const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["garage"], garage: ["desk"], listening: ["desk"], desk: [], links: [] };
+const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["garage", "music"], garage: ["music", "desk"], listening: ["desk"], desk: [], links: [] };
 
 const S = { ignited: false, at: 0 };
 function pose([name, seg, p], t, dt) {
   const it = rooms[name];
   if (!it) return null;
   if (seg === "kv") it.updateKv(p, t, dt, pointer, S.ignited || calm);
-  else if (seg === "cover") it.updateCovers(p, t, pointer);
   else it.update(seg, p, t, dt, pointer);
   return it;
 }
@@ -385,7 +386,8 @@ async function fill(kind, items) {
   if (id !== revision[kind]) return release(list);
   const before = lists[kind];
   lists[kind] = list;
-  if (kind === "listening") { hall.setCovers(list, release); rooms.desk?.setCover(hall.cover); return; }
+  // the old covers are still on the sleeves while the new ones print over them, so the music lets go of them itself
+  if (kind === "listening") { if (rooms.music) rooms.music.setCovers(list, release); else release(before); rooms.desk?.setCover(list.at(-1)?.texture || null, list[0]?.texture); return; }
   feed("skell"); feed("games");
   release(before);
 }
@@ -401,13 +403,14 @@ addEventListener("pointermove", (e) => {
   touch.x = e.clientX; touch.y = e.clientY;
   if (at().name === "kv") hall.spin(dx, dy);
   else if (at().name === "objects") rooms.objects?.spin(dx, dy);
+  else if (at().name === "links") rooms.desk?.spin(dx, dy);
   else if (at().name === "desk") rooms.desk?.drag(e.clientX, e.clientY);
 }, { passive: true });
 addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !free(e)) return;
   const name = at().name;
   Object.assign(touch, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
-  touch.on = name === "desk" ? Boolean(rooms.desk?.grab(e.clientX, e.clientY)) : !coarse && (name === "kv" || name === "objects");
+  touch.on = name === "desk" ? Boolean(rooms.desk?.grab(e.clientX, e.clientY)) : !coarse && ["kv", "objects", "links"].includes(name);
   html.classList.toggle("dragging", touch.on);
 });
 addEventListener("pointerup", (e) => {
@@ -441,7 +444,7 @@ const api = {
   listening: (items) => fill("listening", items),
   peek,
   contact(rows) { extras.rows = rows; rooms.desk?.setRows(rows); },
-  desk(data) { extras.desk = data; rooms.desk?.setDesk(data); },
+  desk(data) { extras.desk = data; extras.live = Boolean(data.song?.live); rooms.desk?.setDesk(data); rooms.music?.setLive(extras.live); },
 };
 
 async function boot() {
@@ -454,8 +457,9 @@ async function boot() {
   window.stageQueue = [];
   html.classList.add("stage-on");
   frameId = requestAnimationFrame(frame);
+  if (html.classList.contains("winter")) import("./winter.js?v=20").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(hall.scene, hall.camera); hall.winter = it; }).catch((error) => console.warn("winter", error));
   // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=19");
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=20");
   fetchPorsche();
   await quiet();
   await room("skell");

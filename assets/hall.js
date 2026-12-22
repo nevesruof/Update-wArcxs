@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { cutPath } from "./cut.js?v=19";
-import { Path, V3, aim, band, clamp, ease, ease2, easeOut, lightCard, mirrorFloor, mix, cue } from "./kit.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { cutPath } from "./cut.js?v=20";
+import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue } from "./kit.js?v=20";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 // a world hangs on the wall at this size, from the water up
@@ -11,53 +11,6 @@ export function createHall({ renderer, lite, calm, blank }) {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
   const post = { bloom: 0.6, k: 0.22, ca: 1, vig: 1, grain: 0.03, fade: 0 };
 
-  const u = { uTime: { value: 0 }, uSwap: { value: 0 }, uScroll: { value: 0 }, tImg: { value: blank }, tImgB: { value: blank } };
-  const wallMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: u,
-    vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `
-      precision highp float;
-      uniform float uTime, uSwap, uScroll; uniform sampler2D tImg, tImgB; varying vec3 vPos;
-      #define PI 3.14159265
-      const float COLS = ${COLS.toFixed(1)}; const float ROWH = ${ROWH.toFixed(3)};
-      float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
-      float lineAA(float d, float w){ float f = fwidth(d); return 1.0 - smoothstep(w-f, w+f, d); }
-      vec3 pick(vec2 uv, float lod, float sw){ return mix(texture2D(tImg, uv, lod).rgb, texture2D(tImgB, uv, lod).rgb, sw); }
-      void main(){
-        float th = atan(vPos.x, -vPos.z), y = vPos.y + uScroll;
-        vec2 g = vec2(th/(2.0*PI)*COLS, y/ROWH);
-        vec2 cell = floor(g), f = fract(g);
-        float split = step(hash(cell + 7.13), 0.08);
-        vec2 sub = floor(f*2.0)*split; f = mix(f, fract(f*2.0), split);
-        float sz = mix(1.0, 0.5, split);
-        vec2 id = cell*2.0 + sub;
-        float h1 = hash(id*1.37 + 3.1), h2 = hash(id*2.71 + 9.4);
-        vec2 e = min(f, 1.0-f)*vec2(1.4,1.0)*sz;
-        float body = smoothstep(0.008, 0.02, min(e.x, e.y));
-        vec2 led = fract(g*vec2(34.0,26.0));
-        float mesh = 0.72 + 0.28*smoothstep(0.0,0.3,min(led.x,led.y));
-        float moire = 0.86 + 0.14*sin((g.y*9.0 + sin(g.x*0.9 + h1*6.0 + uTime*0.35)*1.6)*PI);
-        float horizon = 0.7 + 0.3*exp(-pow(vPos.y/2.2, 2.0));
-        float sw = smoothstep(h2*0.8, h2*0.8 + 0.2, uSwap);
-        vec2 big = vec2(g.x/11.0 + 0.5, vPos.y/9.4 + 0.5);
-        float inBig = step(abs(g.x), 5.5)*step(abs(vPos.y), 4.7);
-        vec2 small = (f - 0.5)*vec2(1.0, 1.0/1.4) + 0.5;
-        vec3 col = mix(pick(clamp(small, 0.0, 1.0), 0.5, sw)*0.42, pick(clamp(big, 0.0, 1.0), 0.0, sw)*1.05, inBig);
-        col = pow(col, vec3(1.05))*mesh*(0.92 + 0.08*moire)*(0.8 + 0.4*h1*(1.0-inBig))*horizon*(0.6 + 0.5*exp(-th*th*1.2))*1.15*body;
-        vec2 gd = abs(fract(g*4.0) - 0.5);
-        float fine = max(lineAA(0.5-gd.x, 0.02), lineAA(0.5-gd.y, 0.02));
-        col += vec3(0.6,0.7,0.75)*fine*0.007;
-        vec2 cf = abs(fract(g/2.0 + 0.5) - 0.5)*vec2(2.8, 2.0);
-        float cross = lineAA(cf.x, 0.012)*step(cf.y, 0.1) + lineAA(cf.y, 0.012)*step(cf.x, 0.14);
-        col += vec3(0.8,0.9,0.95)*min(cross,1.0)*0.105;
-        gl_FragColor = vec4(col*exp(-pow(vPos.y/5.2, 2.0)), 1.0);
-      }`,
-  });
-  const wallGeo = new THREE.CylinderGeometry(R, R, 26, 256, 64, true);
-  const screenWall = new THREE.Mesh(wallGeo, wallMat);
-  scene.add(screenWall);
-
   // one wave runs through everything: it leaves the water, crosses the floor and climbs the wall as if both were the same skin
   const sea = { uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uMask: { value: 0 }, uTime: { value: 0 }, uDim: { value: 0 } };
   const WAVE = `
@@ -67,7 +20,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   const TH = ROWH / 2, ARC = 38, RISE = 31;
   // each face of a tile holds a picture of the wall: the light of TAKE or one of the worlds of skell. turning them over changes the room
   const tile = {
-    ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 },
+    ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
     tA: { value: blank }, tB: { value: blank }, tDepthA: { value: blank }, tDepthB: { value: blank }, uPar: { value: new THREE.Vector2() },
     tWord: { value: blank }, uWordBox: { value: new THREE.Vector4(1, 1, 0, 0) }, uWordUp: { value: new THREE.Vector2() }, uInkA: { value: V3(1, 1, 1) }, uInkB: { value: V3(1, 1, 1) },
   };
@@ -92,6 +45,8 @@ export function createHall({ renderer, lite, calm, blank }) {
           if (i == 0) vAhead = w.z - s;
         }
         float s = length(base.xz - uTurn.xy) + (aAt.y - ${FLOOR_Y.toFixed(2)})*0.9 + jitter*2.0;
+        // the last turn does not come up from the water, it runs out from the place where the emblem hits the wall
+        if (uKind.y > 1.5) s = length(vec2(th*${R.toFixed(1)}, aAt.y - ${(FLOOR_Y + FRAME.h / 2).toFixed(3)})) - 0.2 + jitter;
         float flip = smoothstep(0.0, 2.6, uTurn.z - s), going = smoothstep(0.0, 0.06, flip)*(1.0 - smoothstep(0.96, 1.0, flip));
         // the wall that shows light is never quite still, the one that shows a world has to be flat
         float alive = 1.0 - max(step(0.5, uKind.x), smoothstep(0.0, 0.2, flip));
@@ -100,6 +55,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         vTilt = tilt + drift*0.16*alive; vFlip = flip;
         float deep = mix(1.1, 0.05, max(going, step(0.99, flip)));
         vec3 p = position*vec3(${TW.toFixed(5)}*mix(1.0, 0.95, going), ${TH.toFixed(5)}*mix(1.0, 0.93, going), deep);
+        if (uKind.y > 1.5) p *= 1.0 - smoothstep(0.1, 0.45, flip);
         float a = -tilt*0.62 + flip*3.14159, c = cos(a), z = sin(a);
         p.z -= 0.55*step(flip, 0.001)*(deep/1.1);
         p.yz = vec2(p.y*c - p.z*z, p.y*z + p.z*c);
@@ -110,7 +66,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.0);
       }`,
     fragmentShader: `
-      uniform sampler2D tA, tB, tDepthA, tDepthB, tWord; uniform vec4 uWordBox; uniform vec2 uKind, uPar, uWordUp; uniform vec3 uInkA, uInkB; uniform float uMask, uTime, uLine, uCalm, uShade;
+      uniform sampler2D tA, tB, tDepthA, tDepthB, tWord; uniform vec4 uWordBox; uniform vec2 uKind, uPar, uWordUp; uniform vec3 uInkA, uInkB; uniform float uMask, uTime, uLine, uCalm, uShade; uniform vec4 uTint;
       varying vec2 vAt, vRnd, vPart; varying vec3 vFace; varying float vAhead, vTilt, vOut, vFlip, vTick;
       ${PICTURE}
       // the name stands in the sky of the picture: hills and trees stay in front of it
@@ -127,7 +83,8 @@ export function createHall({ renderer, lite, calm, blank }) {
         vec2 e = min(vPart + 0.5, 0.5 - vPart)*vec2(${TW.toFixed(4)}, ${TH.toFixed(4)});
         float seam = smoothstep(0.004, 0.02, min(e.x, e.y));
         float own = 0.8 + 0.2*vRnd.x + vTilt*0.8;
-        return (mix(vec3(1.0, 0.8, 0.62), vec3(1.0, 0.985, 0.96), smoothstep(0.02, 0.5, rise*wide))*rise*wide*0.92*clamp(own, 0.1, 1.6)*vTick + vec3(0.004, 0.0045, 0.005)*(0.5 + vRnd.x))*mix(mix(0.8, 0.2, clamp(abs(vTilt)*1.6, 0.0, 1.0)), 1.0, seam);
+        vec3 hue = mix(mix(vec3(1.0, 0.8, 0.62), vec3(1.0, 0.985, 0.96), smoothstep(0.02, 0.5, rise*wide)), uTint.rgb*(0.5 + 0.35*vRnd.y), uTint.a);
+        return (hue*rise*wide*0.92*clamp(own, 0.1, 1.6)*vTick + vec3(0.004, 0.0045, 0.005)*(0.5 + vRnd.x))*mix(mix(0.8, 0.2, clamp(abs(vTilt)*1.6, 0.0, 1.0)), 1.0, seam);
       }
       void main(){
         float lit = mix(1.0, smoothstep(0.0, 0.55, vAhead - vRnd.y*0.25), uMask);
@@ -257,6 +214,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   const drag = { x: 0, y: 0, vx: 0, vy: 0 };
   function spin(dx, dy) { drag.vx = dx * 6; drag.vy = dy * 4; drag.x += dx * 6; drag.y += dy * 4; }
 
+  let winter = null, risen = 0;
   const low = V3(), overshoot = (k) => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
   function updateKv(p, t, dt, pointer, lit) {
     const since = intro.on ? (performance.now() - intro.start) / 1000 : lit ? SETTLE : 0;
@@ -270,6 +228,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     [0, 2, 3].forEach((i, n) => {
       const g = word[i], a = slot(i), from = HIT + 0.42 + n * 0.2;
       const up = waiting ? 0 : overshoot(band(since, from, from + 1.9)), gone = ease2(band(p, 0.2 + n * 0.045, 0.4 + n * 0.045)), k = up * (1 - gone);
+      if (!i) risen = up;
       g.visible = k > 0.001;
       if (!g.visible) return;
       if (intro.on && since > from + 0.3 && !intro.out[n]) { intro.out[n] = true; splash(a.x, a.z, 0.3); }
@@ -308,48 +267,15 @@ export function createHall({ renderer, lite, calm, blank }) {
     tile.uLine.value = waiting ? band(t, 0, 1.2) : 1 - band(since, HIT, HIT + 0.35);
     tile.uTurn.value.set(0, GATE.z, -99); tile.uKind.value.set(0, 0); tile.uShade.value = 1; tile.uPar.value.set(0, 0);
     clear();
-    screenWall.visible = false; tiles.visible = floor.visible = cards.visible = true;
+    tile.uTint.value.set(1, 1, 1, 0);
     Object.assign(post, { fade: 0, k: mix(0.02, 0.1, walk), bloom: 0.16, ca: 0.6, vig: 1 });
+    winter?.update(p, t, dt, { risen, lens: post.k });
     if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2), false);
   }
 
-  const covers = { list: [], from: null, at: 0 };
-  function setCovers(list, release) {
-    if (covers.from) release(covers.from);
-    covers.from = covers.list.length ? covers.list : null;
-    covers.at = performance.now();
-    covers.list = list;
-    covers.release = release;
-  }
-  // skell hangs its things in this same scene. whoever draws next has to find the room empty, even after a jump
+  // skell and the music hang their things in this same scene. whoever draws next has to find the room empty, even after a jump
   const guests = [];
   const clear = () => guests.forEach((g) => { g.visible = false; });
-  function updateCovers(p, t, pointer) {
-    clear();
-    word.forEach((g) => { g.visible = false; }); tiles.visible = floor.visible = false; screenWall.visible = true;
-    const list = covers.list, count = Math.max(1, list.length);
-    const at = clamp(p * 1.18 - 0.05) * (count - 1 + 0.001), i0 = Math.floor(at), i1 = Math.min(list.length - 1, i0 + 1);
-    u.uTime.value = t; pulse.a = 0;
-    u.uScroll.value = ((window.takeScroll ? window.takeScroll.y : 0) / innerHeight) * 0.35;
-    u.tImg.value = list[i0]?.texture || blank;
-    u.tImgB.value = list[i1]?.texture || blank;
-    u.uSwap.value = ease(clamp(((at % 1) - 0.35) / 0.5));
-    if (covers.from) {
-      const k = clamp((performance.now() - covers.at) / 1400);
-      if (k < 1) {
-        u.tImg.value = covers.from[Math.min(i0, covers.from.length - 1)]?.texture || u.tImg.value;
-        u.tImgB.value = list[i0]?.texture || blank;
-        u.uSwap.value = ease(k);
-      } else { covers.release(covers.from); covers.from = null; }
-    }
-    const y = 0.1 + (p - 0.5) * 0.25;
-    camera.fov = narrow ? 56 : 38; camera.updateProjectionMatrix();
-    camera.up.set(0, 1, 0);
-    camera.position.set(pointer.x * 0.12, -pointer.y * 0.08 + y, 3.6 - p * 0.5);
-    camera.lookAt(0, y * 0.5, -2);
-    camera.updateMatrixWorld();
-    Object.assign(post, { bloom: 0.6, k: 0.22, ca: 1, vig: 1, fade: 0 });
-  }
 
   async function load() {
     const cut = ["letterT", "markPath", "letterK", "letterE"].map(cutPath);
@@ -364,9 +290,9 @@ export function createHall({ renderer, lite, calm, blank }) {
     floor.userData.resize(w, h, dpr);
   }
   return {
-    scene, camera, guests, post, pulse, sea, tile, cards, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateCovers, updateEnv, setCovers, resize,
+    scene, camera, guests, letters: word, post, pulse, sea, tile, cards, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, resize,
+    set winter(it) { winter = it; },
     get narrow() { return narrow; },
     get igniting() { return intro.on; },
-    get cover() { return covers.list.at(-1)?.texture || null; },
   };
 }

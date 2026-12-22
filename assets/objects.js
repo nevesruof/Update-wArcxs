@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=19";
-import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=20";
+import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=20";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 11, SUN = 7.6, SKY = 0.85;
 

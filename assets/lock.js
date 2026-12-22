@@ -1,10 +1,10 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=20";
 
 // the way in, as parts of the last section of the page. the camera and the inside of the screen read the same marks
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,
-  desk: 0.68, command: [0.7, 0.765], fly: [0.785, 0.945],
+  desk: 0.7, window: [0.625, 0.715], pick: [0.745, 1],
 };
 // in screen heights, from the middle of the glass
 const MOST = 12, FACE = { y: 0.19, r: 0.148 }, WORDS = { w: 1.25, h: 0.3125, y: -0.13 }, LINE = { y: -0.325, half: 0.235, step: 0.0385 };
