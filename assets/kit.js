@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=20";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -109,7 +109,7 @@ function createDecoder() {
     tasks.clear();
   }
   try {
-    worker = new Worker(new URL("./mesh-worker.js?v=19", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=20", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const task = tasks.get(id);
       if (!task) return;

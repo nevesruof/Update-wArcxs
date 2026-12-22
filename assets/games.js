@@ -1,6 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wallPicture, wordTexture } from "./kit.js?v=19";
-import { FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=20";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=20";
+import { FRAME, R } from "./hall.js?v=20";
 
 // how much of the page each part takes, in screens. index.html counts with the same three numbers
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;
@@ -85,70 +86,6 @@ function beam(shared, steps) {
   mesh.frustumCulled = false;
   return { mesh, u: { ...shared, ...reach } };
 }
-// the wall of skell does not end, it comes apart: every block of it flies ahead, turns over and lands as a piece of the first screen.
-// the start is the wall of the other room to the pixel, only smaller, and since the eye shrinks with it nobody can tell
-function createBlocks(wall) {
-  const rows = Math.round(FRAME.h / (ROWH / 2)), own = { uK: { value: 0 }, uTo: { value: new THREE.Matrix4() }, uTurn: { value: 0 }, uMid: { value: 0 }, uGrid: { value: new THREE.Vector3(1, rows, 1) }, tWall: { value: wall } };
-  const material = new THREE.ShaderMaterial({
-    uniforms: own,
-    vertexShader: `
-      attribute vec2 aCell, aRnd; uniform float uK, uTurn, uMid, uBend, uR; uniform mat4 uTo; uniform vec3 uGrid, uSize; varying vec2 vWall, vScreen; varying vec3 vFace; varying float vK, vShade;
-      const float PI = 3.14159265;
-      void main(){
-        float s = uGrid.z, cols = uGrid.x, rows = uGrid.y, th = aCell.x*${((Math.PI * 2) / SPLIT).toFixed(6)}, r = ${R.toFixed(1)}*s;
-        vec2 cell = vec2(${TW.toFixed(5)}, ${(ROWH / 2).toFixed(5)})*s, to = uSize.xy/vec2(cols, rows);
-        float far_ = length(aCell/vec2(cols, rows)*vec2(1.5, 1.0));
-        float k = clamp((uK*1.62 - far_*0.52 - aRnd.x*0.1)/0.5, 0.0, 1.0), e = k*k*(3.0 - 2.0*k), air = sin(PI*k);
-        vK = k;
-        vec3 from = vec3(sin(th)*r, uMid + aCell.y*cell.y, r - cos(th)*r), n0 = vec3(-sin(th), 0.0, cos(th));
-        float x = aCell.x*to.x, bend = max(uBend, 0.0001), rr = uR/bend, a = x/rr;
-        vec3 there = (uTo*vec4(sin(a)*rr, aCell.y*to.y, cos(a)*rr - rr, 1.0)).xyz;
-        float yaw = mix(-th, a + uTurn, e), flip = PI*smoothstep(0.12, 0.86, k);
-        float deep = mix(mix(0.05*s, cell.x*0.9, smoothstep(0.0, 0.08, k)), uSize.z, smoothstep(0.86, 1.0, k));
-        vec3 v = position*vec3(mix(cell, to, e)*mix(1.0, 0.92, smoothstep(0.0, 0.1, k)*(1.0 - smoothstep(0.92, 1.0, k))), deep);
-        float roll = air*(aRnd.y - 0.5)*1.3, c = cos(flip), q = sin(flip);
-        v.xy = mat2(cos(roll), sin(roll), -sin(roll), cos(roll))*v.xy;
-        v = vec3(v.x, v.y*c - v.z*q, v.y*q + v.z*c); v.z -= deep*0.5;
-        vec3 face = vec3(normal.x, normal.y*c - normal.z*q, normal.y*q + normal.z*c);
-        v = vec3(v.x*cos(yaw) + v.z*sin(yaw), v.y, v.z*cos(yaw) - v.x*sin(yaw));
-        // they open like a tunnel, i go through the middle of it
-        vec2 out_ = normalize(aCell + (aRnd - 0.5)*3.0 + 0.001)*air*(0.34 + aRnd.y*0.8);
-        vec3 w = mix(from, there, e);
-        w.x += out_.x*1.3; w.y = max(w.y + out_.y*mix(0.35, 1.0, step(0.0, out_.y)), mix(-9.0, 0.09, smoothstep(0.02, 0.2, k)*(1.0 - smoothstep(0.8, 0.98, k))));
-        w += v;
-        vec2 at = vec2(aCell.x + position.x, aCell.y + position.y);
-        vWall = at*vec2(${TW.toFixed(5)}, ${(ROWH / 2).toFixed(5)})/vec2(${FRAME.w.toFixed(4)}, ${FRAME.h.toFixed(4)}) + 0.5;
-        vScreen = vec2(aCell.x + position.x, aCell.y - position.y)/vec2(cols, rows) + 0.5;
-        vFace = normal; vShade = mix(1.0, 0.3 + 0.7*abs(face.z), min(air*3.0, 1.0));
-        gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.0);
-      }`,
-    fragmentShader: `
-      uniform sampler2D tWall, tMap; uniform float uAspect, uTex, uLift, uGain; varying vec2 vWall, vScreen; varying vec3 vFace; varying float vK, vShade;
-      ${COVER}
-      void main(){
-        vec2 q = cover(vScreen, uTex); vec3 col;
-        if (vFace.z > 0.5) col = texture2D(tWall, vWall).rgb*1.12;
-        else if (vFace.z < -0.5) col = pow(texture2D(tMap, q).rgb, vec3(uLift))*uGain;
-        else col = mix(textureLod(tWall, vWall, 4.0).rgb, textureLod(tMap, q, 4.0).rgb*uGain, smoothstep(0.35, 0.7, vK))*0.34 + vec3(0.02, 0.021, 0.023)*(vFace.y > 0.5 ? 1.0 : 0.3);
-        gl_FragColor = vec4(col*vShade, 1.0);
-      }`,
-  });
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, 44 * rows);
-  mesh.frustumCulled = false; mesh.visible = false;
-  const roll = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
-  function lay(size) {
-    const scale = size.h / FRAME.h, cols = Math.min(44, Math.ceil(size.w / (TW * scale) / 2) * 2), cell = new Float32Array(cols * rows * 2), rnd = new Float32Array(cols * rows * 2);
-    for (let j = 0, i = 0; j < rows; j++) for (let c = 0; c < cols; c++, i++) { cell.set([c + 0.5 - cols / 2, j + 0.5 - rows / 2], i * 2); rnd.set([roll(c, j), roll(j + 40, c)], i * 2); }
-    mesh.geometry.setAttribute("aCell", new THREE.InstancedBufferAttribute(cell, 2));
-    mesh.geometry.setAttribute("aRnd", new THREE.InstancedBufferAttribute(rnd, 2));
-    mesh.count = cols * rows;
-    own.uGrid.value.set(cols, rows, scale);
-    return scale;
-  }
-  // it wears the picture of whatever screen it is about to become
-  const wear = (u) => Object.assign(material.uniforms, { tMap: u.tMap, uTex: u.uTex, uLift: u.uLift, uGain: u.uGain, uAspect: u.uAspect, uSize: u.uSize, uBend: u.uBend, uR: u.uR });
-  return { mesh, own, lay, wear };
-}
 function split(name) {
   const words = String(name || "").toUpperCase().split(/\s+/).filter(Boolean);
   const total = words.join(" ").length;
@@ -161,7 +98,7 @@ function split(name) {
   return best.lines;
 }
 
-export function createGames({ lite, calm, blank }) {
+export function createGames({ renderer, hall, lite, calm, blank }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.05, 160);
   const post = { bloom: 0.12, k: 0, ca: 0, vig: 0, grain: 0.03, fade: 0 };
@@ -246,7 +183,8 @@ export function createGames({ lite, calm, blank }) {
     return mesh;
   }
 
-  const blocks = createBlocks(blank);
+  // the wall of skell does not end, it comes apart. it is the same wall to the pixel, only smaller, and since the eye shrinks with it nobody can tell
+  const blocks = createBlocks({ renderer, hall, blank, lite });
   scene.add(blocks.mesh);
   let last = null, screens = [], path = null, start = 0.2, span = 0.6;
   // where the eye of the other room stops in front of its wall, brought to the size of this one
@@ -258,8 +196,9 @@ export function createGames({ lite, calm, blank }) {
     size = narrow ? { w: 3.15, h: 3.75 } : { w: 5.2, h: 2.925 };
     const step = narrow ? 11 : 10, y = narrow ? 2.35 : 1.96, away = narrow ? 8.6 : 7.8, whole = COMING + EACH * n + LEAVING;
     start = COMING / whole; span = (EACH * n) / whole;
-    const d = reach(blocks.lay(size));
-    blocks.own.uMid.value = y;
+    const scale = size.h / FRAME.h, d = reach(scale);
+    blocks.lay(Math.ceil(size.w / (BLOCK.w * scale) / 2) * 2, scale);
+    blocks.own.uMid.value = y; blocks.own.uBack.value = R * scale; blocks.own.uBox.value.z = emblemOn(narrow);
     blocks.wear(screens[0].u);
     const keys = [{ p: 0, pos: V3(0, y, d), look: V3(0, y, 0), fov: 42 }, { p: start * 0.08, pos: V3(0, y, d), look: V3(0, y, 0), fov: 42 }];
     screens.forEach((s, i) => {
@@ -356,6 +295,5 @@ export function createGames({ lite, calm, blank }) {
     floor.userData.resize(w, h, dpr);
     arrange();
   }
-  const wall = wallPicture("world-3.webp").then((t) => { if (t) blocks.own.tWall.value = t; });
-  return { scene, camera, post, update, resize, setLast, setGames, doorAt, out, wall, get ready() { return Boolean(path); } };
+  return { scene, camera, post, update, resize, setLast, setGames, doorAt, out, get ready() { return Boolean(path); } };
 }

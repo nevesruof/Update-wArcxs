@@ -8,13 +8,13 @@ Cada sala se abre desde un objeto de la anterior.
 | Sala | Qué hay | Por dónde se sale |
 | --- | --- | --- |
 | `kv` | El emblema de cromo flota sobre un espejo de agua; al entrar cae, y la onda cruza el suelo, trepa la pared y la enciende. Detrás salen del agua la T, la K y la E, cortadas del mismo metal: el emblema es la A. Tocar el agua o la pared lanza otra onda | Las letras vuelven al agua y el emblema cae otra vez |
-| `skell` | La misma pared da la vuelta por piezas y se convierte en el mundo de cada captura, con SKELL en el cielo detrás de los árboles y el emblema saliendo del agua: cromo oscuro en la primera, vidrio en la segunda. Las capturas se pueden abrir enteras | La pared se desprende bloque por bloque y la cámara pasa por el hueco |
-| `games` | Los bloques de Skell vuelan por delante, se dan la vuelta y forman la pantalla del primer juego, en una carretera a oscuras. Cada juego proyecta su imagen hacia atrás y lleva su nombre pintado en el suelo | El último cristal gira hasta quedar de canto: es una puerta entreabierta |
+| `skell` | La misma pared da la vuelta por piezas y se convierte en el mundo de cada captura, con SKELL en el cielo detrás de los árboles y el emblema saliendo del agua: cromo oscuro en la primera, vidrio en la segunda. Las capturas se pueden abrir enteras | El emblema se estrella contra la pared y queda hundido en ella, hecho de los mismos bloques |
+| `games` | Los bloques de esa pared vuelan por delante, se dan la vuelta y forman la pantalla del primer juego, en una carretera a oscuras. Cada juego proyecta su imagen hacia atrás y lleva su nombre pintado en el suelo | El último cristal gira hasta quedar de canto: es una puerta entreabierta |
 | `objects` | Galería blanca con cinco objetos: PS2, disco duro abierto, volante del 911, Huracán y 911. Se giran arrastrando | El 911 a escala 1:18 se queda a oscuras |
 | `garage` | El mismo 911 a tamaño real: contorno, faros, túnel, despiece y salida entre pórticos de hormigón | El coche se va y la estela de su luz trasera, vista de canto, es la línea por la que entra la música |
-| `listening` | Las portadas a pantalla completa | La portada es la funda de un disco sobre un escritorio |
+| `listening` | La funda del disco, tan alta como la pantalla, de pie sobre el agua de `kv`; la pared toma el color de la portada y el disco asoma por arriba, girando si suena algo. Al terminar cada canción la funda cae al agua y detrás está la siguiente | La última funda es la que está sobre el escritorio |
 | `desk` | Escritorio con lo de Take: un plano del 911, la hoja donde salió el emblema de Skell, el disquete de ForgeLauncher, una etiqueta de evidencia por los screenshares y un listado impreso con el código de esta página; además uses, foto y estado de Discord, capturas, carta, vinilo y cuaderno. Los papeles se arrastran y se apilan. Un asistente con la hora de la ciudad y la canción, y un tablero de paletas que va pasando la canción, el juego y lo que hay en construcción. En las tres pantallas, el 911 en blanco | La cámara se sienta frente al monitor, que está bloqueado |
-| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro hay un escritorio con ventanas, y de su terminal salen los enlaces | |
+| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro está el mismo estudio de la pantalla de bloqueo, ya sin el coche: una lista con los enlaces, un objeto por cada uno y una barra con la canción y la hora | |
 
 ## Archivos
 - `index.html`: HTML, CSS, datos en vivo (Discord, Stats.fm, juegos, letras, reproductor), sonido y scroll. `profile` tiene los textos; `captionRange` y `data-h` controlan cuándo aparece cada texto y cuánto mide cada sección. `standAt` es el punto de cada sala al que lleva el menú.
@@ -22,15 +22,20 @@ Cada sala se abre desde un objeto de la anterior.
 - `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `garage.js`, `desk.js`: una sala por archivo. Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`.
 - `assets/cut.js`: convierte los trazos de `index.html` (emblema y letras) en las piezas de cromo. El encabezado y el 3D salen del mismo dibujo.
 - `assets/things.js`: los objetos del escritorio, el asistente y el tablero. `LEFT` dice dónde está cada cosa, en ancho y en vertical.
-- `assets/skell.bin`: el volumen del emblema de Skell. `assets/skell/world-*.webp` son las tres capturas sin el emblema, ampliadas, y `depth-*.webp` su profundidad y su cielo.
+- `assets/blocks.js`: la pared de bloques. Es la misma malla al final de Skell y al principio de los juegos, por eso el corte no se nota.
+- `assets/music.js`: la funda, el disco y las caídas al agua. Los tamaños se miden igual que en `index.html`.
+- `assets/props.js`: el objeto de cada enlace, más el disquete y el sello de lacre que también usa el escritorio.
+- `assets/winter.js`, `assets/winter/`: el gorro y la nieve. Ver «Edición de invierno».
+- `assets/letter/paper.webp`: el papel de la carta, con los dobleces, el borde rasgado y el emblema en seco.
+- `assets/skell.bin`: el volumen del emblema de Skell. `assets/skell/world-*.webp` son las dos capturas sin el emblema, ampliadas, y `depth-*.webp` su profundidad y su cielo.
 - `assets/porsche.js`: carga del 911 y el encuadre que comparten la galería y el garage.
 - `assets/lock.js`: la pantalla de bloqueo, entera en el shader del monitor. `AT` marca en qué punto del scroll pasa cada cosa; la cámara (`desk.js`) y el interior (`portal.js`) leen las mismas marcas.
-- `assets/portal.js`: el espacio dentro del monitor. `DESK` dice dónde está cada ventana, en ancho y en vertical.
+- `assets/portal.js`: el espacio dentro del monitor. `PLACE` dice dónde está cada cosa, en ancho y en vertical.
 - `assets/triptych/`: los tres encuadres del 911 en una sola imagen, repetida con cada luz por separado (principal, contra y faros). `shape.webp` es la silueta del coche, para que la hora quede detrás. La mezcla se hace en vivo.
 - `assets/pin-shadow.webp`, `pad-shadow.webp`, `stains.webp`: sombras de contacto de los objetos del escritorio, calculadas aparte.
 - `assets/sketch.webp`, `strip.webp`: la hoja del cuaderno y la tira de fotos del 911.
-- `assets/desk/`: el plano (trazado desde el mismo modelo del garage), la hoja de Skell y las dos etiquetas. La letra a mano es Nanum Pen Script (OFL).
-- `assets/fonts/`: Archivo y Martian Mono (licencia OFL) con el ancho ya fijado. Safari ignora el ancho de una fuente variable en un canvas, y así las hojas salen iguales en todos los navegadores.
+- `assets/desk/`: el plano (trazado desde el mismo modelo del garage), la hoja de Skell, las dos etiquetas y la foto de la pared de bloques. La letra a mano es Nanum Pen Script (OFL).
+- `assets/fonts/`: Archivo y Martian Mono (licencia OFL) con el ancho ya fijado. Safari ignora el ancho de una fuente variable en un canvas, y así las hojas salen iguales en todos los navegadores. La carta usa Mrs Saint Delafield y IM Fell DW Pica (OFL las dos).
 - `assets/kit.js`: piezas comunes (rutas de cámara, suelo espejo, texturas de texto, carga de modelos).
 - `assets/vendor/`: three.js r170, meshopt y Lenis. Si una sala usa una clase nueva de three.js hay que regenerarlo:
 
@@ -40,6 +45,9 @@ node scripts/vendor.mjs
 ```
 
 - `api/` y `lib/`: funciones de Vercel. `api/image.js` es necesario para usar imágenes externas como texturas.
+
+## Edición de invierno
+Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro salta de las letras grandes al logo del encabezado. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
 
 ## El bot
 La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen (`api/game-art.js`).

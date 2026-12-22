@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=19";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text } from "./kit.js?v=19";
+import * as THREE from "./vendor/three-r170.js?v=20";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text } from "./kit.js?v=20";
 
 // x, z and turn of each thing. the phone needs its own table, it sees a tall slice of the room
 const LEFT = {
@@ -277,6 +277,7 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
     setData(next) {
       data = next;
       const pages = [], game = next.games?.[0], build = next.now?.[0];
+      if (window.takeSeason) pages.push(window.takeSeason);
       if (next.song) pages.push([next.song.live ? "PLAYING NOW" : "LAST PLAYED", trim(next.song.title), trim(next.song.artist)]);
       if (game) pages.push([game.active ? "IN GAME" : "LATELY", trim(game.title), trim(game.time)]);
       if (build) pages.push([trim(build[0]), trim(build[1]), ""]);
