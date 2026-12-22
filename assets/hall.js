@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=16";
-import { Path, V3, aim, asset, band, clamp, ease, ease2, easeOut, FONT, lightCard, loadBytes, mirrorFloor, mix, wordTexture, cue } from "./kit.js?v=16";
+import * as THREE from "./vendor/three-r170.js?v=17";
+import { Path, V3, aim, asset, band, clamp, ease, ease2, easeOut, FONT, lightCard, loadBytes, mirrorFloor, mix, wordTexture, cue } from "./kit.js?v=17";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15;
 
@@ -89,7 +89,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   scene.add(screenWall);
 
   // one wave runs through everything: it leaves the water, crosses the floor and climbs the wall as if both were the same skin
-  const sea = { uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uMask: { value: 0 }, uTime: { value: 0 } };
+  const sea = { uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uMask: { value: 0 }, uTime: { value: 0 }, uDim: { value: 0 } };
   const WAVE = `
     uniform vec4 uWaves[4]; uniform float uMask;
     vec2 swell(float s, vec4 w){ float u = w.z - s; if (u <= 0.0) return vec2(0.0); float e = w.w*exp(-u*0.4)*smoothstep(0.0, 0.7, u); return vec2(sin(u*1.75), cos(u*1.75))*e; }`;
@@ -176,7 +176,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   const floor = mirrorFloor({
     w: 26, d: 26, y: FLOOR_Y, scale: lite ? 0.4 : 0.75, strength: 0.94, uniforms: sea,
     ground: `
-      uniform float uTime;
+      uniform float uTime, uDim;
       ${WAVE}
       vec4 ground(vec3 p){
         vec3 c = vec3(0.0016, 0.0018, 0.0022);
@@ -188,7 +188,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         }
         float still = 0.012;
         slope += (vec2(vnoise(p.xz*1.3 + uTime*0.16), vnoise(p.zx*1.3 - uTime*0.13)) - 0.5)*still*2.0;
-        mirrorK = 0.28 + 0.72*smoothstep(1.4, -2.2, p.z);
+        mirrorK = mix(0.28 + 0.72*smoothstep(1.4, -2.2, p.z), 0.05 + 0.5*smoothstep(0.9, -4.5, p.z), uDim);
         mirrorShift = slope*vec2(0.05, 0.085)/max(1.0, distance(p, cameraPosition)*0.16);
         c += vec3(0.5, 0.6, 0.68)*pow(max(slope.y, 0.0), 2.0)*0.05;
         return vec4(c, 0.1 + 0.5*min(length(slope), 1.0));
@@ -318,12 +318,12 @@ export function createHall({ renderer, lite, calm, blank }) {
       low.set(w.x, FLOOR_Y, w.z).project(camera);
       Object.assign(pulse, { x: low.x * 0.5 + 0.5, y: low.y * 0.5 + 0.5, r: 1.9 * (1 - Math.exp(-after * 1.9)), a: 0.17 * Math.exp(-after * 1.5) * band(after, 0, 0.08) });
     }
-    sea.uTime.value = t;
+    sea.uTime.value = t; sea.uDim.value = walk;
     sea.uMask.value = waiting || (intro.on && since < 3.2) ? 1 : 0;
     tile.uLine.value = waiting ? band(t, 0, 1.2) : 1 - band(since, HIT, HIT + 0.35);
     tile.uRelief.value = (1 - ease(band(p, 0.36, 0.56))) * (intro.on ? ease(band(since, 1, 2.6)) : 1);
     screenWall.visible = false; tiles.visible = floor.visible = true;
-    post.fade = waiting ? 0 : 0; post.k = mix(0.02, 0.16, walk) * (1 - band(p, 0.4, 0.7) * 0.7);
+    post.fade = 0; post.k = mix(0.02, 0.16, walk) * (1 - band(p, 0.4, 0.7) * 0.7);
     post.bloom = 0.17; post.ca = 0.8;
     if (mark.visible) updateEnv(false);
   }

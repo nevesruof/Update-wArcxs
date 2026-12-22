@@ -15,10 +15,10 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=16">
-<link rel="modulepreload" href="/assets/kit.js?v=16">
-<link rel="modulepreload" href="/assets/hall.js?v=16">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=16">
+<link rel="modulepreload" href="/assets/stage.js?v=17">
+<link rel="modulepreload" href="/assets/kit.js?v=17">
+<link rel="modulepreload" href="/assets/hall.js?v=17">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=17">
 <link rel="preload" href="/assets/mark.bin" as="fetch" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1545,7 +1545,7 @@ function sizeSections() {
   flow.dirty = true;
 }
 function measure() {
-  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight }));
+  flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => el.offsetHeight).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight }));
   flow.dirty = false;
 }
 function showSection(id, on) {
@@ -1805,7 +1805,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=16"></script>
+<script type="module" src="/assets/stage.js?v=17"></script>
 <script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>

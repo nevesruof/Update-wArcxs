@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=16";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, FONT, lightCard, loadModel, mix, modelUrl, mono, NOISE, rbox, tall } from "./kit.js?v=16";
-import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=16";
+import * as THREE from "./vendor/three-r170.js?v=17";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, FONT, lightCard, loadModel, mix, modelUrl, mono, NOISE, rbox, tall } from "./kit.js?v=17";
+import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=17";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
@@ -283,7 +283,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   const play = new THREE.Group();
   scene.add(play);
   loadModel(modelUrl("pad")).then(async (m) => {
-    const pad = m.getObjectByName("pad"), card = m.getObjectByName("card");
+    const card = m.getObjectByName("card");
     m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.color.setScalar(2.1); o.material.roughness = 0.8; o.material.envMapIntensity = 1.6; } });
     card.position.set(-0.15, card.position.y, 0.05); card.rotation.y += 0.5;
     const cable = new THREE.CatmullRomCurve3([V3(0.032, 0.0225, -0.018), V3(0.047, 0.02, -0.05), V3(0.075, 0.0026, -0.09), V3(0.15, 0.0026, -0.1), V3(0.19, 0.0026, -0.02), V3(0.12, 0.0026, 0.02), V3(0.1, 0.0066, -0.06), V3(0.14, 0.0026, -0.2), V3(0.1, 0.0026, -0.42), V3(0.06, 0.0026, -0.8)]);
