@@ -290,7 +290,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
             <i></i>
           </figure>
           <div class="me-text">
-            <b id="handle">@7elvyl</b>
+            <b id="handle">@fsconfig</b>
             <span class="mono"><em id="statusLabel"></em><span id="custom" hidden></span></span>
           </div>
         </div>
@@ -410,7 +410,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   },
   mail: "takedev@proton.me",
   links: [
-    { label: "discord", handle: "@7elvyl", href: "https://discord.com/users/893966003690668102" },
+    { label: "discord", handle: "@fsconfig", href: "https://discord.com/users/1213355725087313991" },
     { label: "spotify", handle: "Take", href: "https://open.spotify.com/user/31esju7gpv3nvyqglogd3mqyczd4" },
     { label: "github", handle: "@nevesruof", href: "https://github.com/nevesruof" },
     { label: "playstation", handle: "KnoxSpeed", href: "https://psnprofiles.com/KnoxSpeed" },
@@ -498,6 +498,25 @@ async function api(path) {
   const response = await fetch(`${profile.apiBase}${path}`, { cache: "no-store" });
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
+}
+
+// asks again every so often, less and less while it fails, and never with the tab hidden
+function poll(load, every) {
+  let wait = every;
+  let timer = 0;
+  let asked = 0;
+  const run = async () => {
+    clearTimeout(timer);
+    asked = Date.now();
+    wait = (await load()) === false ? Math.min(wait * 2, Math.max(every, 60000)) : every;
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(run, wait);
+  };
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(run, Math.max(0, asked + every - Date.now()));
+  });
+  run();
 }
 
 function stageCall(method, ...args) {
@@ -1271,13 +1290,43 @@ function paintLyric(text) {
 }
 
 const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline", unknown: "" };
-const live = { presence: null, status: "unknown", game: null, decor: "", avatar: "", custom: "" };
+const live = { presence: null, user: {}, at: 0, rows: "", status: "unknown", game: null, decor: "", avatar: "", custom: "" };
 async function loadDiscord() {
-  try {
-    const body = await api("/api/presence");
-    if (body.success) paintDiscord(body.data);
-  } catch {
-    return;
+  const body = await api("/api/presence").catch(() => null);
+  if (body?.user) paintUser(body.user);
+  if (body?.success) {
+    live.at = Date.now();
+    paintDiscord(body.data);
+    return true;
+  }
+  // a short cut keeps what was there, a long one stops saying i am online
+  if (live.presence && live.status !== "unknown" && Date.now() - live.at > 40000) {
+    paintDiscord({ discord_status: "unknown", activities: [] });
+    games.history.forEach((game) => { game.active = false; });
+    games.sig = "";
+    renderGames();
+  }
+  paintContact();
+  paintDesk();
+  return false;
+}
+// name, photo and link always come from the account the bot follows
+function paintUser(user) {
+  live.user = user;
+  const name = user.display_name || user.global_name || user.username;
+  if (name) $("who").textContent = name;
+  if (user.username) $("handle").textContent = `@${user.username}`;
+  const photo = !user.avatar ? "" : user.avatar === "preview" ? "preview/avatar.png" : `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${String(user.avatar).startsWith("a_") ? "gif" : "png"}?size=160`;
+  if (photo !== live.avatar) {
+    live.avatar = photo;
+    $("avatarPic").hidden = !photo;
+    if (photo) $("avatarPic").src = photo;
+  }
+  const asset = user.avatar_decoration_data && /^[\w-]+$/.test(user.avatar_decoration_data.asset || "") ? user.avatar_decoration_data.asset : "";
+  if (asset !== live.decor) {
+    live.decor = asset;
+    $("avatarDecor").hidden = !asset;
+    if (asset) $("avatarDecor").src = asset === "preview" ? "preview/deco.png" : `https://cdn.discordapp.com/avatar-decoration-presets/${asset}.png?size=160&passthrough=true`;
   }
 }
 function paintDiscord(data) {
@@ -1286,22 +1335,6 @@ function paintDiscord(data) {
   const game = (data.activities || []).find((activity) => activity.type === 0);
   const image = game && game.assets && game.assets.large_image;
   live.game = game ? { name: game.name, detail: [game.details, game.state].filter(Boolean).join(" · "), icon: /^https:/i.test(image || "") ? image : "" } : null;
-  const user = data.discord_user || {};
-  const name = user.display_name || user.global_name || user.username;
-  if (name) $("who").textContent = name;
-  if (user.username) $("handle").textContent = `@${user.username}`;
-  if (user.id && user.avatar) {
-    const url = user.avatar === "preview" ? "preview/avatar.png" : `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${String(user.avatar).startsWith("a_") ? "gif" : "png"}?size=160`;
-    if ($("avatarPic").getAttribute("src") !== url) $("avatarPic").src = url;
-    $("avatarPic").hidden = false;
-    live.avatar = url;
-  }
-  const asset = user.avatar_decoration_data && /^[\w-]+$/.test(user.avatar_decoration_data.asset || "") ? user.avatar_decoration_data.asset : "";
-  if (asset !== live.decor) {
-    live.decor = asset;
-    $("avatarDecor").hidden = !asset;
-    if (asset) $("avatarDecor").src = asset === "preview" ? "preview/deco.png" : `https://cdn.discordapp.com/avatar-decoration-presets/${asset}.png?size=160&passthrough=true`;
-  }
   $("avatar").dataset.status = live.status;
   $("statusLabel").textContent = statusLabels[live.status];
   const custom = (data.activities || []).find((item) => item.type === 4 && item.state);
@@ -1338,13 +1371,20 @@ function paintNow() {
   const rows = [];
   if (dock.song) rows.push(`<li>${dock.song.art ? `<img class="icon" src="${esc(dock.song.art)}" alt="">` : '<i class="icon">♪</i>'}<div><span>${esc(dock.song.title)} — ${esc(dock.song.artist)}</span><em class="lyric">${esc(currentLyric())}</em></div></li>`);
   if (live.game) rows.push(`<li>${live.game.icon ? `<img class="icon" src="${esc(live.game.icon)}" alt="">` : `<i class="icon">${esc(live.game.name.charAt(0))}</i>`}<div><span>${esc(live.game.name)}</span>${live.game.detail ? `<em>${esc(live.game.detail)}</em>` : ""}</div></li>`);
-  $("now").innerHTML = rows.join("");
+  const html = rows.join("");
+  if (html === live.rows) return;
+  live.rows = html;
+  $("now").innerHTML = html;
 }
 
 const STATUS_COLOR = { online: [0.23, 0.78, 0.42], idle: [1.0, 0.68, 0.16], dnd: [0.95, 0.27, 0.29], offline: [0.5, 0.52, 0.56] };
 function contactRows() {
   const rows = profile.links.map((link) => ({ label: link.label, handle: link.handle || "", href: link.href, detail: "", accent: null }));
   const discord = rows.find((row) => row.label === "discord");
+  if (discord && live.user.username) {
+    discord.handle = `@${live.user.username}`;
+    discord.href = `https://discord.com/users/${live.user.id}`;
+  }
   if (discord && live.presence) {
     discord.detail = [statusLabels[live.status], live.game ? `playing ${live.game.name}` : ""].filter(Boolean).join(" · ");
     discord.accent = STATUS_COLOR[live.status];
@@ -1361,12 +1401,12 @@ function contactRows() {
 }
 let deskSig = "";
 function paintDesk() {
-  const user = (live.presence && live.presence.discord_user) || {};
+  const user = live.user;
   const data = {
     avatar: live.avatar ? via(live.avatar) : "",
     decor: live.decor === "preview" ? "preview/deco.png" : live.decor ? via(`https://cdn.discordapp.com/avatar-decoration-presets/${live.decor}.png?size=240&passthrough=false`) : "",
     name: user.display_name || user.global_name || profile.name,
-    handle: user.username ? `@${user.username}` : "@7elvyl",
+    handle: user.username ? `@${user.username}` : profile.links[0].handle,
     status: statusLabels[live.status],
     custom: live.custom,
     song: plays.items[0] ? { title: plays.items[0].title, artist: plays.items[0].artist, live: Boolean(dock.song) } : null,
@@ -1415,7 +1455,7 @@ async function loadPlays(fallback) {
       });
   } catch {
     items = (fallback || []).map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: sharpCover(song.cover), at: song.listenedAt }));
-    if (!items.length) return;
+    if (!items.length) return false;
   }
   plays.recent = items;
   composePlays();
@@ -1462,46 +1502,32 @@ function paintTrack(note) {
   else if ($("trackArt").getAttribute("src") !== art) $("trackArt").src = art;
 }
 
-const games = { history: [], info: new Map(), sig: "", items: [], focus: 0 };
+const games = { history: [], art: new Map(), sig: "", items: [], focus: 0 };
 async function loadActivity() {
-  try {
-    const body = await api("/api/activity");
-    if (!plays.items.length && body.songs) loadPlays(body.songs);
-    const sig = JSON.stringify(body.games || []);
-    if (sig === games.sig) return;
-    games.sig = sig;
-    games.history = body.games || [];
-    renderGames();
-    const keys = [...new Set(games.history.map((game) => game.key))].filter((key) => key && !games.info.has(key)).slice(0, 25);
-    if (!keys.length) return;
-    const list = await api(`/api/game-info?ids=${encodeURIComponent(keys.join(","))}`);
-    keys.forEach((key) => games.info.set(key, null));
-    list.forEach((game) => games.info.set(game.id, game));
-    renderGames();
-  } catch {
-    return;
-  }
+  const body = await api("/api/activity").catch(() => null);
+  if (!body?.success) return false;
+  if (!plays.items.length) loadPlays(body.songs);
+  const sig = JSON.stringify(body.games);
+  if (sig === games.sig) return true;
+  games.sig = sig;
+  games.history = body.games.slice(0, 5);
+  renderGames();
+  const ids = games.history.map((game) => game.id).filter((id) => !games.art.has(id));
+  if (!ids.length) return true;
+  const list = await api(`/api/game-art?${new URLSearchParams(ids.map((id) => ["id", id]))}`).catch(() => []);
+  list.forEach((game) => games.art.set(game.id, game.image || ""));
+  renderGames();
+  return true;
 }
 function gameList() {
-  const now = Date.now();
-  const week = now - 7 * 86400000;
-  const map = new Map();
-  for (const item of games.history) {
-    if (!item.startedAt) continue;
-    const roblox = String(item.name).toLowerCase() === "roblox" && item.details;
-    const label = roblox ? item.details : item.name;
-    const end = Math.min(now, item.active ? now : item.lastSeenAt || item.startedAt);
-    const entry = map.get(label) || { title: label, sub: roblox ? "Roblox" : item.details || "", total: 0, last: 0, active: false, keys: [] };
-    entry.total += Math.max(0, end - Math.max(week, item.startedAt));
-    entry.last = Math.max(entry.last, item.active ? now : item.lastSeenAt || 0);
-    entry.active = entry.active || Boolean(item.active);
-    entry.keys.push(item.key);
-    map.set(label, entry);
-  }
-  return [...map.values()].sort((a, b) => b.last - a.last).slice(0, 5).map((entry) => {
-    const info = entry.keys.map((key) => games.info.get(key)).find(Boolean);
-    return { ...entry, image: (info && (info.bannerUrl || info.coverUrl)) || "" };
-  });
+  return games.history.map((game) => ({
+    title: game.name,
+    sub: game.platform || game.details || "",
+    total: game.playtimeMs,
+    last: game.lastSeenAt,
+    active: game.active,
+    image: games.art.get(game.id) || ""
+  }));
 }
 function renderGames() {
   const items = gameList();
@@ -1810,14 +1836,10 @@ function init() {
   registerWorker();
   paintContact();
   paintDesk();
-  loadDiscord();
-  loadPlays();
-  loadActivity();
-  setInterval(() => !document.hidden && loadDiscord(), 15000);
-  setInterval(() => !document.hidden && loadActivity(), 60000);
-  setInterval(() => !document.hidden && loadPlays(), 90000);
+  poll(loadDiscord, 15000);
+  poll(loadActivity, 60000);
+  poll(loadPlays, 90000);
   $("trackArt").addEventListener("error", () => $("trackArt").removeAttribute("src"));
-  document.addEventListener("visibilitychange", () => !document.hidden && loadDiscord());
   runIgnition((sound) => {
     if (sound !== null) setMuted(!sound);
     startMusic();

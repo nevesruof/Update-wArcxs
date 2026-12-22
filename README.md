@@ -39,6 +39,18 @@ node scripts/vendor.mjs
 
 - `api/` y `lib/`: funciones de Vercel. `api/image.js` es necesario para usar imágenes externas como texturas.
 
+## El bot
+La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen (`api/game-art.js`).
+
+Si el bot no responde, las rutas contestan `success: false`, la página deja de decir que estás en línea y vuelve a preguntar cada minuto. Las canciones siguen llegando de Stats.fm.
+
+| Variable | Para qué |
+| --- | --- |
+| `ACTIVITY_BOT_URL` | Dirección del bot, si cambia de hosting |
+| `ACTIVITY_BOT_TOKEN` | La misma clave que `API_TOKEN` en el bot |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Imágenes de los juegos. Sin ellas se usa Steam |
+| `YOUTUBE_API_KEY` | Reproductor |
+
 Al publicar cambios en los módulos, sube `?v=` en los imports, en `index.html` y en `sw.js`, y también `VERSION` en `sw.js`.
 
 ## Modelos
