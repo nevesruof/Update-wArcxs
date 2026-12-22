@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { COVER, asset, loadBytes } from "./kit.js?v=22";
-import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { COVER, asset, loadBytes } from "./kit.js?v=23";
+import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=23";
 
 export const BLOCK = { w: TW / 2, h: ROWH / 4 };
 const ROWS = Math.round(FRAME.h / BLOCK.h), MOST = 104;

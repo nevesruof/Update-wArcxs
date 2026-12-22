@@ -69,8 +69,8 @@ Al publicar cambios en los módulos, sube `?v=` en los imports, en `index.html` 
 
 - `lib/igdb.js` habla con IGDB: guarda el token, lo renueva si caduca y reintenta una vez si se pasa del límite.
 - `lib/game-art.js` decide qué juego es. El nombre tiene que ser el mismo, sin contar signos, acentos, mayúsculas ni la edición; quedan fuera mods, DLC y paquetes. Si varios se llaman igual, gana el más nuevo entre los conocidos. Un parecido no cuenta: es mejor no tener portada que mostrar la de otro juego.
-- `wide` busca arte oficial con logo, luego sin logo, luego ilustraciones, y solo al final una captura. En Roblox son el ícono y la miniatura de la experiencia.
-- Si IGDB no tiene el juego: la imagen de la tienda de PlayStation que trae el bot, la de Steam o el ícono de la aplicación en Discord. Si no hay nada, la página dibuja una portada con el título.
+- `wide` busca en IGDB arte oficial con logo, luego sin logo, luego ilustraciones; si no hay, la portada horizontal de Steam sin promociones, y solo al final una captura del juego. En Roblox son el ícono y la miniatura de la experiencia.
+- Si IGDB no tiene el juego: Steam, la imagen de la tienda de PlayStation que trae el bot o el ícono de la aplicación en Discord. Si no hay nada, la página dibuja una portada con el título.
 - Todos los juegos de una visita salen en dos consultas. El resultado se guarda un día en Vercel y un mes más mientras se renueva; las imágenes, un año. Si IGDB falla, solo 30 segundos, y la página vuelve a preguntar.
 
 ## Modelos

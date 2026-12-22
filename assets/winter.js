@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { V3, asset, band, ease2, loadBytes, mix } from "./kit.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { V3, asset, band, ease2, loadBytes, mix } from "./kit.js?v=23";
 
 const AROUND = 72, RINGS = 44, SEAT = { x: 0.118, y: 0.615, s: 0.262 };
 const LIGHT = `
@@ -27,7 +27,7 @@ function cloth(bytes) {
 
 export async function createWinter({ renderer, hall, lite, calm }) {
   const FUR = lite ? 9 : 14, { scene, camera, letters } = hall, canvas = renderer.domElement;
-  const { g, tip, neck } = cloth(await loadBytes(asset("winter/hat.bin?v=22")));
+  const { g, tip, neck } = cloth(await loadBytes(asset("winter/hat.bin?v=23")));
   const shared = { tEnv: { value: hall.envMap }, uSway: { value: V3() } };
 
   const hat = new THREE.Group(), body = new THREE.Group();

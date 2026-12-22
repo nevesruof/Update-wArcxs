@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=22";
-import { loadPorsche, PROFILE } from "./porsche.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=23";
+import { loadPorsche, PROFILE } from "./porsche.js?v=23";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
 const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];

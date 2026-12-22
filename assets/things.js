@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text, view } from "./kit.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text, view } from "./kit.js?v=23";
 
 const LEFT = {
   wide: { hub: [-0.52, -0.36, 0.32], cup: [-0.86, -0.17, 0.7], sketch: [0.125, 0.335, -0.13], pencil: [0.185, 0.35, 1.2], driver: [0.42, 0.355, 0.42], screws: [0.3, 0.315, 0.4], keys: [-0.53, 0.33, 0.5], usb: [0.47, -0.2, 0.9], strip: [0.63, 0.06, -0.24], cases: [0.93, -0.36, -0.3], play: [0.74, -0.1, -0.35] },

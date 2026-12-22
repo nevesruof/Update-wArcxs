@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { cutPath } from "./cut.js?v=22";
-import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { cutPath } from "./cut.js?v=23";
+import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=23";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
