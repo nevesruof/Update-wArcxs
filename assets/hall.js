@@ -1,9 +1,8 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { cutPath } from "./cut.js?v=20";
-import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue } from "./kit.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { cutPath } from "./cut.js?v=21";
+import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=21";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
-// a world hangs on the wall at this size, from the water up
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
 
 export function createHall({ renderer, lite, calm, blank }) {
@@ -11,14 +10,12 @@ export function createHall({ renderer, lite, calm, blank }) {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
   const post = { bloom: 0.6, k: 0.22, ca: 1, vig: 1, grain: 0.03, fade: 0 };
 
-  // one wave runs through everything: it leaves the water, crosses the floor and climbs the wall as if both were the same skin
   const sea = { uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uMask: { value: 0 }, uTime: { value: 0 }, uDim: { value: 0 } };
   const WAVE = `
     uniform vec4 uWaves[4]; uniform float uMask;
     vec2 swell(float s, vec4 w){ float u = w.z - s; if (u <= 0.0) return vec2(0.0); float e = w.w*exp(-u*0.4)*smoothstep(0.0, 0.7, u); return vec2(sin(u*1.75), cos(u*1.75))*e; }`;
 
   const TH = ROWH / 2, ARC = 38, RISE = 31;
-  // each face of a tile holds a picture of the wall: the light of TAKE or one of the worlds of skell. turning them over changes the room
   const tile = {
     ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
     tA: { value: blank }, tB: { value: blank }, tDepthA: { value: blank }, tDepthB: { value: blank }, uPar: { value: new THREE.Vector2() },
@@ -45,10 +42,8 @@ export function createHall({ renderer, lite, calm, blank }) {
           if (i == 0) vAhead = w.z - s;
         }
         float s = length(base.xz - uTurn.xy) + (aAt.y - ${FLOOR_Y.toFixed(2)})*0.9 + jitter*2.0;
-        // the last turn does not come up from the water, it runs out from the place where the emblem hits the wall
         if (uKind.y > 1.5) s = length(vec2(th*${R.toFixed(1)}, aAt.y - ${(FLOOR_Y + FRAME.h / 2).toFixed(3)})) - 0.2 + jitter;
         float flip = smoothstep(0.0, 2.6, uTurn.z - s), going = smoothstep(0.0, 0.06, flip)*(1.0 - smoothstep(0.96, 1.0, flip));
-        // the wall that shows light is never quite still, the one that shows a world has to be flat
         float alive = 1.0 - max(step(0.5, uKind.x), smoothstep(0.0, 0.2, flip));
         float drift = sin(th*7.0 + uTime*0.5 + aRnd.x*2.0)*sin(aAt.y*1.3 - uTime*0.36)*(1.0 - uCalm);
         vOut = push*1.05 + ((aRnd.y - 0.5)*0.12 + drift*0.09)*alive;
@@ -69,7 +64,6 @@ export function createHall({ renderer, lite, calm, blank }) {
       uniform sampler2D tA, tB, tDepthA, tDepthB, tWord; uniform vec4 uWordBox; uniform vec2 uKind, uPar, uWordUp; uniform vec3 uInkA, uInkB; uniform float uMask, uTime, uLine, uCalm, uShade; uniform vec4 uTint;
       varying vec2 vAt, vRnd, vPart; varying vec3 vFace; varying float vAhead, vTilt, vOut, vFlip, vTick;
       ${PICTURE}
-      // the name stands in the sky of the picture: hills and trees stay in front of it
       vec3 world(sampler2D map, sampler2D deep, float up, vec3 ink){
         vec2 uv = frameUv(vAt); uv += uPar*(texture2D(deep, uv).r - 0.4);
         vec3 c = texture2D(map, uv).rgb; float sky = texture2D(deep, uv).g;
@@ -132,7 +126,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         return vec4(c, 0.1 + 0.5*min(length(slope), 1.0));
       }`,
   });
-  floor.userData.eye = camera;
+  scene.userData.floor = floor;
   scene.add(floor);
 
   const envScene = new THREE.Scene();
@@ -145,18 +139,29 @@ export function createHall({ renderer, lite, calm, blank }) {
   const envRT = new THREE.WebGLCubeRenderTarget(lite ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cube = new THREE.CubeCamera(0.05, 60, envRT);
   envScene.add(cube);
-  let envFrame = 0, envKey = "";
-  function updateEnv(from, force) {
-    if (!force && ++envFrame % (lite ? 8 : 4)) return;
-    const key = [from.x, from.y, from.z, tile.uLine.value, tile.uMask.value, tile.uTurn.value.z, tile.uKind.value.x, sea.uWaves.value[0].z].map((v) => v.toFixed(2)).join("|");
-    if (!force && key === envKey) return;
-    envKey = key;
-    cube.position.copy(from);
-    cube.update(renderer, envScene);
+  let turn = 0, face = 6, envKey = "";
+  // el reflejo son seis dibujos de la sala, los hago de dos en dos para que ningun cuadro cargue con todos
+  function updateEnv(from, all) {
+    turn++;
+    if (all) { cube.position.copy(from); return cube.update(renderer, envScene); }
+    if (face > 5) {
+      if (turn % (lite ? 8 : 4)) return;
+      const key = [from.x, from.y, from.z, tile.uLine.value, tile.uMask.value, tile.uTurn.value.z, tile.uKind.value.x, sea.uWaves.value[0].z].map((v) => v.toFixed(2)).join("|");
+      if (key === envKey) return;
+      envKey = key; face = 0;
+      cube.position.copy(from);
+    }
+    const before = renderer.getRenderTarget();
+    for (const end = face + 2; face < end; face++) {
+      envRT.texture.generateMipmaps = face === 5;
+      renderer.setRenderTarget(envRT, face);
+      renderer.render(envScene, cube.children[face]);
+    }
+    renderer.setRenderTarget(before);
+    if (face > 5) envRT.texture.needsPMREMUpdate = true;
   }
 
   const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07, envMap: envRT.texture, envMapIntensity: 1.25 });
-  // T, the emblem, K, E: four pieces cut from the same metal, and the emblem is the A
   const word = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); scene.add(g); return g; }), mark = word[1];
 
   let narrow = false;
@@ -175,7 +180,6 @@ export function createHall({ renderer, lite, calm, blank }) {
       ]);
   const wide = views(false), tallView = views(true);
 
-  // the outline in the html and the chrome here share these numbers, that is why one can turn into the other without a jump
   const GATE = { cam: V3(0, -1.35, 4.6), z: -2.6, gap: 0.3 };
   const HIT = 0.56, SETTLE = 4.4;
   const intro = { on: false, start: 0, hit: false, out: [] };
@@ -202,9 +206,8 @@ export function createHall({ renderer, lite, calm, blank }) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), water = new THREE.Plane(V3(0, 1, 0), -FLOOR_Y), spot = V3();
   function touch(x, y) {
     if (calm || intro.on) return;
-    ray.setFromCamera(ndc.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    ray.setFromCamera(ndc.set((x / frame.w) * 2 - 1, 1 - (y / frame.h) * 2), camera);
     if (!ray.ray.intersectPlane(water, spot) || Math.hypot(spot.x, spot.z) > R) {
-      // a finger on the wall sends the wave up from the water right under it
       const d = ray.ray.direction, o = ray.ray.origin, a = d.x * d.x + d.z * d.z, b = o.x * d.x + o.z * d.z;
       spot.copy(o).addScaledVector(d, (-b + Math.sqrt(b * b - a * (o.x * o.x + o.z * o.z - R * R))) / a).multiplyScalar(0.98);
     }
@@ -224,7 +227,6 @@ export function createHall({ renderer, lite, calm, blank }) {
     drag.x = (drag.x + drag.vx * dt * 3) * 0.975; drag.y = (drag.y + drag.vy * dt * 3) * 0.95;
     const breath = (i) => (calm ? 0 : Math.sin(t * 0.6 + i * 1.3) * 0.02);
 
-    // the letters come out of the water one by one behind the wave and go back the same way
     [0, 2, 3].forEach((i, n) => {
       const g = word[i], a = slot(i), from = HIT + 0.42 + n * 0.2;
       const up = waiting ? 0 : overshoot(band(since, from, from + 1.9)), gone = ease2(band(p, 0.2 + n * 0.045, 0.4 + n * 0.045)), k = up * (1 - gone);
@@ -248,7 +250,6 @@ export function createHall({ renderer, lite, calm, blank }) {
     mark.rotation.set(mix(lean, pointer.y * 0.12 + drag.y, home), mix(-sink * 0.5, a.yaw + pointer.x * 0.2 + drag.x + again * 6.283, home), mix(-lean * 0.6, 0, home));
     if (!waiting && intro.on && since >= HIT && !intro.hit) { intro.hit = true; splash(0, GATE.z, 1, true); cue("drop"); }
 
-    // the camera takes the hit: it is thrown back, springs and then walks to its place
     const view = (narrow ? tallView : wide).at(p), after = since - HIT, spring = intro.on && after > 0 ? Math.exp(-after * 2.3) : 0, walk = waiting ? 0 : ease2(band(since, 0.5, 3.6));
     const v = { pos: V3().lerpVectors(GATE.cam, view.pos, walk), look: V3().lerpVectors(low.set(0, GATE.cam.y, -6), view.look, walk), fov: mix(narrow ? 58 : 41, view.fov, walk) };
     v.pos.y += spring * Math.sin(after * 6.2) * 0.2; v.pos.z += spring * Math.sin(after * 4.4) * 0.5;
@@ -270,18 +271,18 @@ export function createHall({ renderer, lite, calm, blank }) {
     tile.uTint.value.set(1, 1, 1, 0);
     Object.assign(post, { fade: 0, k: mix(0.02, 0.1, walk), bloom: 0.16, ca: 0.6, vig: 1 });
     winter?.update(p, t, dt, { risen, lens: post.k });
-    if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2), false);
+    if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2));
   }
 
-  // skell and the music hang their things in this same scene. whoever draws next has to find the room empty, even after a jump
   const guests = [];
   const clear = () => guests.forEach((g) => { g.visible = false; });
 
   async function load() {
-    const cut = ["letterT", "markPath", "letterK", "letterE"].map(cutPath);
-    cut.forEach((g, i) => word[i].add(new THREE.Mesh(g, chrome)));
-    updateEnv(low.set(0, -0.3, -2), true);
-    return cut[1];
+    for (const [i, id] of ["letterT", "markPath", "letterK", "letterE"].entries()) {
+      await new Promise(requestAnimationFrame);
+      word[i].add(new THREE.Mesh(cutPath(id), chrome));
+    }
+    return mark.children[0].geometry;
   }
   function resize(w, h, dpr) {
     narrow = w < 761 && h > w;
@@ -290,7 +291,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     floor.userData.resize(w, h, dpr);
   }
   return {
-    scene, camera, guests, letters: word, post, pulse, sea, tile, cards, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, resize,
+    scene, camera, guests, letters: word, post, pulse, sea, tile, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, resize,
     set winter(it) { winter = it; },
     get narrow() { return narrow; },
     get igniting() { return intro.on; },

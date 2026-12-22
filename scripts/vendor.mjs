@@ -8,7 +8,7 @@ const sources = await Promise.all(files.map((name) => readFile(`assets/${name}`,
 const symbols = [...new Set(Array.from(sources.join("\n").matchAll(/\bTHREE\.(\w+)/g), m => m[1]))];
 const modules = [
   "postprocessing/EffectComposer", "postprocessing/Pass", "postprocessing/ShaderPass",
-  "postprocessing/UnrealBloomPass", "postprocessing/OutputPass", "loaders/SVGLoader",
+  "postprocessing/UnrealBloomPass", "postprocessing/OutputPass",
   "loaders/GLTFLoader", "objects/Reflector"
 ];
 const contents = [

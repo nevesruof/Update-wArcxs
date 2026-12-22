@@ -1,15 +1,11 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { Path, V3, aim, band, canvasTexture, clamp, cue, ease, ease2, mix, screenMaterial, shape, wallPicture } from "./kit.js?v=20";
-import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=20";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { Path, V3, aim, band, canvasTexture, clamp, cue, ease, ease2, mix, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=21";
+import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=21";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=21";
 
-// skell happens in the same room as TAKE: the wall turns over and each capture becomes the place, with the emblem standing in it.
-// what the emblem is made of comes from the captures too, dark chrome in the first world and glass in the second.
-// it leaves by going into the wall, and what the wall gives back is the same emblem made of blocks
 const WORLDS = [{ ink: [0.95, 0.93, 1.0], word: 0.62 }, { ink: [1.0, 0.93, 0.78], word: 0.66 }];
 const ACT = [[-1, -0.24], [0.34, 0.52], [0.79, 0.925]], HIT = ACT[2][0] + 0.004;
 
-// the word has to be as tall as the sky, so i draw its letters to measure instead of stretching a font
 function drawName(g, c, wide) {
   const W = c.width, H = c.height, gap = W * (wide ? 0.026 : 0.034), cw = (W - gap * 4) / 5, s = cw * (wide ? 0.27 : 0.29), b = s * (wide ? 0.92 : 0.96);
   g.fillStyle = g.strokeStyle = "#fff";
@@ -51,7 +47,6 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
       fragmentShader: `
         uniform samplerCube tEnv; uniform sampler2D tA, tB; uniform vec3 uTurn; uniform float uGlass, uFade; varying vec3 vN, vP;
         ${PICTURE}
-        // glass needs no second pass here: the wall is a cylinder, so i know what any bent ray is going to hit
         vec3 through(vec3 o, vec3 d){
           float a = dot(d.xz, d.xz), b = dot(o.xz, d.xz), t = (-b + sqrt(max(b*b - a*(dot(o.xz, o.xz) - ${(R * R).toFixed(1)}), 0.0)))/max(a, 0.0001);
           vec3 h = o + d*t; float down = step(h.y, ${FLOOR_Y.toFixed(2)}); h.y = mix(h.y, 2.0*${FLOOR_Y.toFixed(2)} - h.y, down);
@@ -154,7 +149,6 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     const lead = Math.min(0, p), q = Math.max(0, p);
     hall.updateKv(0.5 + (lead + 1) * 0.5, t, dt, pointer, true);
 
-    // three turns of the wall. each one starts where something touches the water and runs up like the first wave did
     const turns = ACT.map(([a, b]) => (ready ? band(p, a, b) : 0)), now_ = turns.reduce((n, k) => n + (k >= 1), 0), k = turns[now_] || 0;
     const A = pictures[now_ - 1], B = pictures[now_] || A, home = HOME(), centre = now_ ? home.z : -2.6;
     const last = turns[2], ring = last > 0 ? 2.2 * band(last, 0, 0.1) + 12 * Math.pow(last, 1.35) : -9;
@@ -176,7 +170,6 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     aim(camera, view, pointer, 0.5 * free);
     tile.uPar.value.set(-camera.position.x * 0.0085, (camera.position.y + 1.4) * 0.006).multiplyScalar(free);
 
-    // the emblem comes up through the same water the other one went into, and leaves straight into the wall
     const up = ease2(band(p, -0.34, 0.1)), aim_ = ease2(band(q, 0.66, 0.755)), dash = Math.pow(band(q, 0.725, HIT), 2.6), size = emblemOn(narrow);
     emblem.visible = up > 0 && q < HIT + 0.036;
     emblem.scale.setScalar(mix(home.s, size, dash));
@@ -184,12 +177,11 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     const turnY = calm ? 0 : Math.sin(t * 0.32) * 0.12, loose = 1 - aim_;
     emblem.rotation.set(pointer.y * 0.08 * loose, (-0.35 + (1 - up) * -1.6 + (q - 0.3) * 0.7 + turnY + pointer.x * 0.2) * loose + ease2(band(q, 0.34, 0.56)) * Math.PI * 2, 0);
     skin.uGlass.value = ease(band(q, 0.4, 0.5)) * (1 - ease(band(q, 0.67, 0.75)));
-    if (emblem.visible || k > 0 || last > 0) hall.updateEnv(q > 0.7 ? wallEye : emblem.position, false);
+    if (emblem.visible || k > 0 || last > 0) hall.updateEnv(q > 0.7 ? wallEye : emblem.position);
     blocks.mesh.visible = last > 0;
     if (last > 0) {
       const b = blocks.own;
       b.uFront.value = ring; b.uBox.value.z = size;
-      // once it is all there the light walks across it, low, the way it walks over the car in the garage
       b.uSun.value.set(mix(-9.5, SUN.x, ease(band(q, 0.84, 0.965))), SUN.y, SUN.z);
     }
     if (Math.abs(p) < 1) {
@@ -199,14 +191,14 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     focus.b = mix(focus.from, focus.to, ease2(clamp((performance.now() - focus.at) / (calm ? 1 : 700))));
     photo.visible = focus.b > 0.002;
     if (photo.visible) {
-      const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), d = 2, size = Math.min((2 * tan * d * (innerHeight < 520 ? 0.66 : 0.76)) / 9, (2 * tan * d * camera.aspect * 0.9) / 16);
+      const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), d = 2, size = Math.min((2 * tan * d * (frame.h < 520 ? 0.66 : 0.76)) / 9, (2 * tan * d * camera.aspect * 0.9) / 16);
       camera.updateMatrixWorld();
       photo.quaternion.copy(camera.quaternion);
       photo.position.set(0, (1 - focus.b) * -tan * d * 1.6, -d).applyMatrix4(camera.matrixWorld);
       photo.scale.setScalar(size * (0.9 + 0.1 * focus.b));
       photo.material.uniforms.uGain.value = 1.02;
       tile.uShade.value = 1 - 0.82 * focus.b; skin.uFade.value = 1 - 0.85 * focus.b;
-      if (focus.to === 1 && Math.abs((window.takeScroll?.y || 0) - focus.y) > innerHeight * 0.12) close();
+      if (focus.to === 1 && Math.abs((window.takeScroll?.y || 0) - focus.y) > frame.h * 0.12) close();
     } else { skin.uFade.value = 1; if (!focus.to) focus.i = -1; }
     Object.assign(post, { k: 0.06 * free, ca: 0.4 * free, bloom: mix(0.16, 0.14, 1 - free), vig: mix(0.85, 0, 1 - free) });
     sea.uDim.value = mix(1, 0.35, band(p, -0.6, -0.1));

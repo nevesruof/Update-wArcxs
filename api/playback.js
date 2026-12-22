@@ -9,15 +9,15 @@ export default endpoint(async (params, req, res) => {
   const artist = requiredText(params, "artist");
   const key = `youtube:${track.toLowerCase()}:${artist.toLowerCase()}`;
 
-  const result = await cached(
+  const videoIds = await cached(
     key,
-    (value) => (value.available ? 24 * 3600 * 1000 : 60 * 1000),
+    (ids) => (ids.length ? 24 * 3600 * 1000 : 60 * 1000),
     () => {
       rateLimit(req, "playback", 30);
-      return findVideos({ track, artist });
+      return findVideos(track, artist);
     }
   );
 
-  res?.setHeader("Cache-Control", result.available ? FOUND : MISSED);
-  return result;
+  res.setHeader("Cache-Control", videoIds.length ? FOUND : MISSED);
+  return { videoIds };
 });

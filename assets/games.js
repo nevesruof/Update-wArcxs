@@ -1,9 +1,9 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=20";
-import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=20";
-import { FRAME, R } from "./hall.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { Path, V3, aim, band, clamp, cue, ease, ease2, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=21";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=21";
+import { FRAME, R } from "./hall.js?v=21";
 
-// how much of the page each part takes, in screens. index.html counts with the same three numbers
+// mido la seccion con estos numeros y index.html repite la cuenta, si cambio uno cambio el otro
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;
 const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }";
 
@@ -43,7 +43,6 @@ function slab(blank) {
   }));
   return { face, shared };
 }
-// the picture keeps going after the glass: i march straight back through it and let every pixel drag its own colour
 function beam(shared, steps) {
   const reach = { uReach: { value: 8.5 }, uSpread: { value: 0.035 }, uPower: { value: 1 }, uTime: { value: 0 } };
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({
@@ -115,7 +114,7 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
       }`,
   });
   floor.position.z = -50;
-  floor.userData.eye = camera;
+  scene.userData.floor = floor;
   scene.add(floor);
 
   const lane = { uGlow: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } };
@@ -145,7 +144,7 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
     const light = beam(shared, steps);
     const group = new THREE.Group();
     group.add(face, light.mesh);
-    if (item?.texture) { shared.tMap.value = item.texture; shared.uTex.value = shape(item.texture); shared.uLift.value = lift(item.texture); }
+    if (item?.texture) { shared.tMap.value = item.texture; shared.uTex.value = shape(item.texture); shared.uLift.value = item.texture.userData.lift ?? 1; }
     face.renderOrder = order * 2 + 1;
     light.mesh.renderOrder = order * 2;
     scene.add(group);
@@ -157,7 +156,6 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
     s.light.mesh.geometry.dispose(); s.light.mesh.material.dispose();
     if (s.paint) { s.paint.removeFromParent(); s.paint.material.uniforms.tWord.value.dispose(); s.paint.material.dispose(); s.paint.geometry.dispose(); }
   }
-  // i pull the letters long, like road paint, so they read right from the height of a driver
   function paintName(name, s) {
     const lines = split(name), word = wordTexture(lines, (px) => tall(px, 800), 420, { pad: 0.03, leading: 1.1 });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
@@ -183,11 +181,9 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
     return mesh;
   }
 
-  // the wall of skell does not end, it comes apart. it is the same wall to the pixel, only smaller, and since the eye shrinks with it nobody can tell
   const blocks = createBlocks({ renderer, hall, blank, lite });
   scene.add(blocks.mesh);
   let last = null, screens = [], path = null, start = 0.2, span = 0.6;
-  // where the eye of the other room stops in front of its wall, brought to the size of this one
   const reach = (scale) => { const t = 2 * Math.tan(THREE.MathUtils.degToRad(21)); return Math.min(FRAME.h / t, FRAME.w / (t * camera.aspect)) * 0.96 * scale; };
   const sideOf = (i) => (i === screens.length - 1 ? 0 : i % 2 ? -1 : 1);
   function arrange() {
@@ -223,7 +219,6 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
     keys.push({ p: 1, pos: V3(0, y, end.z + away - 2.6), look: V3(0, y, end.z), fov: 42 });
     path = new Path(keys);
   }
-  // with no games to show, the last picture of skell lands in their place and is still the way out
   function setLast(item) {
     last = item;
     if (!screens.length || !screens[0].paint) setGames([]);
@@ -243,7 +238,6 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
     s.group.scale.set(1, 1 + 9 * ease(band(k, 0.6, 1)), 1);
     s.u.uSize.value.z = mix(0.34, 0.03, band(k, 0.3, 0.9));
   }
-  // zero until the last screen is behind, one when the next room starts
   const out = (p) => band(p, start + span, 1);
 
   const at = V3();
@@ -287,6 +281,7 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
   }
   function doorAt() {
     const s = screens.at(-1);
+    camera.updateMatrixWorld();
     return s ? at.copy(s.group.position).project(camera).x * 0.5 + 0.5 : 0.5;
   }
   function resize(w, h, dpr) {

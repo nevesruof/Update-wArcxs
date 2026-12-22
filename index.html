@@ -15,18 +15,19 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=20">
-<link rel="modulepreload" href="/assets/kit.js?v=20">
-<link rel="modulepreload" href="/assets/hall.js?v=20">
-<link rel="modulepreload" href="/assets/cut.js?v=20">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=20">
+<link rel="modulepreload" href="/assets/stage.js?v=21">
+<link rel="modulepreload" href="/assets/kit.js?v=21">
+<link rel="modulepreload" href="/assets/hall.js?v=21">
+<link rel="modulepreload" href="/assets/cut.js?v=21">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=21">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Michroma&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
 <link rel="preload" href="/assets/fonts/tall.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: "Take Tall"; src: url(/assets/fonts/tall.woff2) format("woff2"); font-weight: 400 800; font-display: swap; }
 @font-face { font-family: "Take Text"; src: url(/assets/fonts/text.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Take Wide"; src: url(/assets/fonts/wide.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Take Script"; src: url(/assets/fonts/script.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Take Fell"; src: url(/assets/fonts/fell.woff2) format("woff2"); font-display: block; }
 @font-face { font-family: "Take Mono"; src: url(/assets/fonts/mono.woff2) format("woff2"); font-weight: 400 600; font-display: swap; }
@@ -74,7 +75,6 @@ html.stage-off .fallback-art:not([src]) { display: none; }
 html:not(.entered) .bar, html:not(.entered) .rooms { opacity: 0; }
 .brand { display: flex; align-items: center; }
 .brand svg { width: 103px; height: 24px; fill: currentColor; }
-/* the same hat of the big letters, once they are gone. it stays out of the bar because the bar inverts its colors in some rooms */
 .hat { display: none; position: fixed; z-index: 21; left: calc(var(--edge) + 5.6px); top: calc(var(--edge) * 0.8 + env(safe-area-inset-top) - 4.6px); width: 18px; aspect-ratio: 1.16; background: url(/assets/winter/hat.webp) 50% 50% / contain no-repeat; pointer-events: none; transition: opacity 0.16s; }
 html.winter .hat { display: block; }
 html.hat-up[data-room="kv"] .hat, html:not(.entered) .hat { opacity: 0; }
@@ -90,7 +90,6 @@ html:not([data-room="kv"]) .hat { transform: none !important; }
 .sound i:nth-child(3) { animation-delay: -0.7s !important; }
 @keyframes eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
 
-/* the room you are in does not go away: it steps back to one side, still alive, and leaves half the page empty for seven names */
 html { --small: 0.54; }
 canvas#stage { transform-origin: 100% 50%; outline: 2px solid transparent; transition: transform 0.95s cubic-bezier(0.72, 0, 0.12, 1), outline-color 0.5s; }
 html.menu-open canvas#stage { transform: translate(calc(var(--edge) * -1), calc((100dvh - 100lvh) / 2)) scale(var(--small)); outline-color: rgba(240, 239, 236, 0.26); }
@@ -190,12 +189,17 @@ section:not([data-in]) .credit { opacity: 0; }
 .dive-links a, main .dive-links a { pointer-events: none; }
 html.links-ready main .dive-links a { pointer-events: auto; cursor: pointer; }
 .dive-links a:focus-visible { box-shadow: 0 0 0 1px rgba(241, 243, 244, 0.85); }
+.dive-base { position: absolute; left: var(--edge); right: var(--edge); bottom: calc(var(--edge) * 0.8 + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: baseline; gap: 18px; font-size: 11px; color: var(--dim); opacity: 0; transition: opacity 0.5s; pointer-events: none; }
+.dive-base ul { list-style: none; display: flex; gap: 22px; }
+.dive-base p { display: flex; gap: 22px; }
+.dive-base a { color: var(--ink); }
+html.links-ready .dive-base { opacity: 1; pointer-events: auto; }
 html.stage-off #objects, html.stage-off #garage { display: none; }
 html.stage-off #deskText { position: absolute; inset: 90px var(--edge) var(--base); width: auto; height: auto; clip: auto; white-space: normal; overflow: auto; columns: 2 320px; column-gap: 40px; font-size: 14px; line-height: 1.5; pointer-events: auto; }
 html.stage-off #deskText h2 { font-weight: 700; font-stretch: 62%; font-size: clamp(60px, 11.5vw, 176px); line-height: 0.84; margin-bottom: 26px; }
 html.stage-off #deskText h3 { font-size: 15px; margin-top: 14px; }
 html.stage-off #deskText li { list-style: none; border-top: 1px solid var(--line); padding: 7px 0; break-inside: avoid; }
-html.stage-off .dive-links, html.stage-off .viewer, html.stage-off #skellInspect { display: none; }
+html.stage-off .dive-links, html.stage-off .dive-base, html.stage-off .viewer, html.stage-off #skellInspect { display: none; }
 
 .room-fallback { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 html.stage-off .room-fallback { width: auto; height: auto; clip: auto; left: var(--edge); right: var(--edge); bottom: var(--base); display: grid; gap: 24px; }
@@ -221,7 +225,6 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 
 .layer { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.8); display: grid; place-items: center; padding: var(--edge); }
 .layer { transition: background 0.6s; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
-/* a sheet folded in three. everything on it is measured against its own width, so it is the same letter on a phone and on a desk */
 .letter { --w: max(min(92vw, calc(88dvh / 1.5), 640px), min(92vw, 360px)); flex: none; margin: auto; position: relative; width: var(--w); height: calc(var(--w) * 1.5); perspective: calc(var(--w) * 3.2); container-type: inline-size; filter: drop-shadow(0 calc(var(--w) * 0.05) calc(var(--w) * 0.07) rgba(0, 0, 0, 0.55)); }
 .letter .third { position: absolute; left: 0; width: 100%; height: calc(33.34% + 1px); transform-style: preserve-3d; }
 .letter .third:nth-child(1) { top: 0; transform-origin: 50% 100%; animation: fold-top 0.95s cubic-bezier(0.45, 0.05, 0.2, 1) 0.5s backwards; z-index: 3; }
@@ -244,7 +247,6 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 .letter .words p:last-child { margin-bottom: 0; }
 .letter .sign { position: absolute; right: 14cqw; top: 123.5cqw; font: 15cqw/1 "Take Script", cursive; transform: rotate(-4deg); }
 .letter .sign svg { position: absolute; left: -7cqw; top: 11.6cqw; width: 33cqw; height: 5.4cqw; overflow: visible; fill: none; stroke: currentColor; stroke-width: 0.42cqw; stroke-linecap: round; stroke-dasharray: 1; }
-/* the photo is loose, it was only held by the clip */
 .letter .photo { position: absolute; z-index: 5; right: 7.5cqw; top: 6.5cqw; width: 40cqw; padding: 1.5cqw 1.5cqw 4.4cqw; background: linear-gradient(160deg, #fdfcf8, #efece4); transform: rotate(3.6deg); box-shadow: 0 0.3cqw 0.6cqw rgba(40, 26, 12, 0.3), 0 1.6cqw 3.4cqw rgba(40, 26, 12, 0.24); animation: drop-in 0.7s cubic-bezier(0.2, 0.75, 0.25, 1) 1.75s backwards; }
 @keyframes drop-in { from { opacity: 0; transform: translate(7cqw, -12cqw) rotate(12deg); } }
 .letter .photo img { width: 100%; aspect-ratio: 34 / 19; object-fit: cover; background: #15130f; filter: saturate(0.82) contrast(1.02) sepia(0.08); }
@@ -267,6 +269,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   .lede { font-size: 15px; }
   html { --small: 0.46; }
   .menu-main li { font-size: clamp(29px, 4.6vh, 44px); }
+  .dive-base { flex-direction: column; gap: 6px; }
   .listen-cap h2 { font-size: clamp(40px, 13.4vw, 84px); max-width: 9ch; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
@@ -287,14 +290,14 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 }</style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="letterT" d="M-104,-68C-50,-58 -4,-56 12,-95C10,-64 40,-56 108,-76C24,-50 13,-20 -15,95C-3,-24 -12,-44 -104,-68Z"/><path id="letterK" d="M-72,-95C-42,-26 -36,-4 90,-92C-6,-6 -12,0 108,80C-22,12 -40,2 -58,95C-48,36 -50,-36 -72,-95Z"/><path id="letterE" d="M-82,-95C-46,-52 18,-70 96,-88C-38,-42 -66,-13 66,-13C-70,-5 -74,84 108,42C36,88 -22,70 -70,95C-42,40 -50,-50 -82,-95Z"/><symbol id="wordmark" viewBox="-426 -98 838 196"><use href="#letterT" x="-318"/><use href="#markPath" x="-109" fill-rule="evenodd"/><use href="#letterK" x="103"/><use href="#letterE" x="302"/></symbol><path id="markPath" d="M-41,-88.9C-14.7,-70.66 10.13,-49.97 38.4,-34.7C32.93,-27.12 28.04,-18.55 23.8,-10.1C33.51,-13.84 42.53,-20.37 51.4,-26.5C60.5,-32.79 69.44,-38.66 76.65,-47.88C78.41,-50.13 80.06,-52.58 80.02,-54.93C79.99,-56.11 79.54,-57.26 78.73,-58.19C77.91,-59.11 76.72,-59.82 75.49,-60.36C70.32,-62.63 64.36,-62.06 58.64,-61.23C47.48,-59.6 37.21,-56.98 26.4,-53.7C41.38,-60.16 56.54,-64.34 72.61,-67.41C80.64,-68.94 88.91,-70.2 96.12,-66.44C97.81,-65.56 99.43,-64.41 99.97,-62.83C100.59,-61.02 99.78,-58.65 98.81,-56.54C97.01,-52.57 94.65,-49.49 92.05,-46.51C86.86,-40.54 80.69,-34.95 74.56,-29.81C68.43,-24.66 62.34,-19.95 55.98,-14.27C54.5,-12.95 53,-11.57 52.3,-10C51.9,-9.1 51.75,-8.14 51.97,-7.25C52.18,-6.37 52.75,-5.57 53.45,-4.91C56.09,-2.44 60.64,-2.02 64.86,-1.68C73.31,-1.02 80.5,-0.74 88.9,0C80.46,3.26 71.38,4.84 62.8,8.37C58.51,10.13 54.35,12.38 50.86,15.38C47.37,18.37 44.54,22.11 42.96,26.23C39.8,34.46 41.6,44.23 45.23,52.8C48.86,61.37 54.32,68.74 58.5,76.8C51.79,69.37 45.69,61.51 39.54,53.71C36.55,49.91 33.55,46.13 29.94,42.74C26.12,39.16 21.62,36.02 16.87,34.7C7.63,32.13 -2.52,36.47 -11.27,41.68C-20.02,46.89 -27.38,52.97 -34,60.6C-23.81,58.87 -13.93,55.08 -4.1,51.8C-9,54.23 -14.06,56.22 -19.13,58.17C-21.67,59.14 -24.21,60.1 -26.84,60.93C-29.73,61.85 -32.72,62.6 -35.38,63.84C-45.55,68.59 -50.87,80.49 -58,88.9C-54.09,81.27 -48.24,74.5 -44.7,66.8C-55.47,69.2 -66.06,71.58 -77.1,72.19C-82.76,72.5 -88.53,72.34 -93.69,70C-96.14,68.88 -98.46,67.27 -99.54,65.02C-100.73,62.54 -100.43,59.28 -99.5,56.42C-97.71,50.97 -93.6,46.97 -89.35,43.24C-85.1,39.52 -80.72,36.08 -76.12,32.89C-66.91,26.52 -56.8,21.14 -46.87,16.04C-36.95,10.94 -27.2,6.12 -16.46,1.09C-13.9,-0.11 -11.29,-1.32 -9.63,-2.98C-8.81,-3.81 -8.22,-4.75 -8.4,-5.63C-8.62,-6.68 -9.95,-7.64 -11.35,-8.4C-16.26,-11.07 -22.1,-11.38 -27.82,-11.14C-50.68,-10.18 -71.53,-0.43 -91.1,10.3C-82.52,1.89 -72.32,-5.11 -61.72,-10.86C-56.3,-13.8 -50.77,-16.41 -45.03,-18.92C-39.29,-21.44 -33.33,-23.85 -28.4,-27.57C-23.68,-31.12 -19.9,-35.85 -18.18,-41.34C-16.38,-47.07 -16.84,-53.62 -18.79,-59.55C-22.69,-71.39 -32.59,-80.72 -41,-88.9ZM-15.4,19.1C-28.2,23.4 -41.18,29.42 -53.42,35.96C-59.53,39.23 -65.46,42.63 -71.01,47.15C-73.78,49.41 -76.46,51.95 -77.79,55.13C-78.4,56.6 -78.73,58.21 -78.38,59.63C-77.98,61.28 -76.66,62.68 -75.05,63.5C-72.07,65.01 -68.1,64.49 -64.6,64.28C-61.1,64.06 -58.07,64.14 -54.52,64.22C-50.96,64.3 -46.88,64.38 -43.88,62.97C-40.88,61.56 -38.96,58.66 -37.07,55.74C-29.35,43.82 -22.02,31.53 -15.4,19.1Z" fill-rule="evenodd"/><path id="skellPath" d="M8.2 -100.0 L9.1 -98.6 L10.8 -97.5 L12.5 -96.3 L14.1 -94.9 L15.7 -93.5 L17.1 -91.9 L18.4 -90.3 L19.6 -88.6 L20.6 -86.9 L21.4 -85.0 L22.2 -83.2 L22.8 -81.3 L23.2 -79.3 L23.4 -77.2 L23.5 -75.1 L23.3 -73.0 L23.0 -70.9 L22.4 -69.0 L21.9 -67.0 L21.1 -65.2 L20.2 -63.4 L19.4 -61.6 L18.3 -59.9 L17.2 -58.2 L15.8 -56.5 L14.3 -55.0 L12.8 -53.5 L11.3 -52.1 L9.7 -50.7 L8.0 -49.5 L6.4 -48.3 L4.7 -47.2 L2.9 -46.1 L1.2 -45.0 L-0.5 -44.0 L-2.3 -43.0 L-4.1 -42.1 L-5.9 -41.2 L-7.6 -40.2 L-9.4 -39.4 L-11.3 -38.6 L-13.1 -37.6 L-14.9 -36.8 L-16.7 -36.0 L-18.5 -35.1 L-20.3 -34.2 L-22.2 -33.5 L-24.0 -32.6 L-25.8 -31.7 L-27.6 -30.9 L-29.4 -30.0 L-31.2 -29.1 L-33.0 -28.2 L-34.8 -27.4 L-36.5 -26.3 L-38.3 -25.3 L-40.0 -24.3 L-41.8 -23.2 L-43.5 -22.1 L-45.1 -20.9 L-46.8 -19.7 L-48.5 -18.5 L-50.1 -17.2 L-51.7 -15.8 L-53.2 -14.4 L-54.8 -13.0 L-56.4 -11.4 L-57.8 -9.8 L-59.1 -8.2 L-60.3 -6.6 L-61.5 -4.9 L-62.6 -3.2 L-63.6 -1.4 L-64.5 0.4 L-65.3 2.2 L-66.1 4.1 L-66.7 6.0 L-67.2 7.9 L-67.6 9.9 L-67.9 12.0 L-68.2 14.0 L-68.5 16.0 L-68.7 18.1 L-68.7 20.3 L-68.4 22.4 L-68.1 24.4 L-67.9 26.5 L-67.6 28.5 L-67.3 30.6 L-66.8 32.5 L-66.4 34.5 L-65.8 36.4 L-64.5 35.5 L-64.2 33.5 L-63.6 31.6 L-62.8 29.7 L-61.9 27.9 L-61.0 26.1 L-59.9 24.4 L-58.6 22.8 L-57.2 21.2 L-55.7 19.7 L-54.2 18.2 L-52.5 16.9 L-50.9 15.6 L-49.1 14.6 L-47.4 13.5 L-45.6 12.6 L-43.9 11.7 L-42.0 10.9 L-40.2 10.2 L-38.2 9.6 L-36.3 9.0 L-34.4 8.3 L-32.4 7.9 L-30.5 7.5 L-28.5 7.0 L-26.9 7.6 L-27.9 9.3 L-29.1 11.0 L-30.2 12.7 L-31.1 14.4 L-32.0 16.3 L-33.0 18.0 L-33.8 19.9 L-34.5 21.7 L-35.3 23.6 L-35.9 25.5 L-36.6 27.3 L-37.1 29.3 L-37.5 31.3 L-38.1 33.2 L-38.2 35.4 L-38.7 37.3 L-39.1 39.3 L-39.1 41.5 L-39.8 43.4 L-40.7 45.2 L-41.6 46.9 L-42.4 48.8 L-43.1 50.6 L-43.9 52.5 L-44.4 54.5 L-45.0 56.4 L-45.3 58.4 L-45.6 60.5 L-45.8 62.6 L-45.8 64.7 L-45.6 66.8 L-45.5 68.9 L-45.1 71.0 L-44.6 72.9 L-44.1 74.9 L-43.3 76.7 L-42.7 78.6 L-41.8 80.4 L-40.8 82.2 L-39.8 83.9 L-38.7 85.7 L-37.5 87.3 L-36.2 88.9 L-34.8 90.5 L-33.4 92.1 L-31.8 93.6 L-30.3 95.0 L-28.6 96.4 L-27.0 97.7 L-25.4 99.0 L-23.6 100.0 L-24.5 98.4 L-25.8 96.7 L-27.1 95.1 L-28.2 93.4 L-29.1 91.6 L-29.9 89.8 L-30.7 87.9 L-31.1 86.0 L-31.5 83.9 L-31.5 81.8 L-31.2 79.7 L-30.7 77.7 L-30.1 75.8 L-29.3 74.0 L-28.4 72.2 L-27.2 70.5 L-26.0 68.8 L-24.6 67.3 L-23.0 65.7 L-21.5 64.3 L-19.9 62.9 L-18.2 61.7 L-16.6 60.5 L-14.8 59.4 L-13.1 58.3 L-11.4 57.3 L-9.6 56.5 L-7.7 55.6 L-5.9 54.8 L-4.1 54.0 L-2.2 53.2 L-0.4 52.5 L1.6 51.9 L3.5 51.2 L5.4 50.8 L7.3 50.1 L9.3 49.7 L11.3 49.2 L13.3 48.8 L15.2 48.3 L17.3 48.1 L19.2 47.5 L21.3 47.2 L23.4 47.0 L25.4 46.6 L27.4 46.3 L29.4 46.0 L31.5 45.7 L33.4 45.1 L35.4 44.6 L37.3 44.0 L39.2 43.5 L41.1 42.8 L43.0 42.0 L44.8 41.2 L46.5 40.2 L48.3 39.3 L50.0 38.2 L51.7 37.0 L53.4 35.8 L54.9 34.4 L56.5 32.9 L57.9 31.4 L59.2 29.8 L60.5 28.2 L61.6 26.5 L62.7 24.8 L63.8 23.0 L64.6 21.2 L65.3 19.3 L66.2 17.5 L66.7 15.6 L67.3 13.7 L67.8 11.7 L67.9 9.6 L68.2 7.5 L68.5 5.5 L68.7 3.4 L68.5 1.3 L68.2 -0.7 L67.9 -2.8 L67.6 -4.8 L67.3 -6.9 L66.7 -8.8 L66.2 -10.8 L65.5 -12.6 L64.8 -14.5 L64.1 -16.4 L63.3 -18.2 L62.5 -20.1 L61.6 -21.8 L60.7 -23.6 L59.8 -25.4 L58.8 -27.2 L57.8 -28.9 L56.7 -30.6 L55.7 -32.4 L54.7 -34.1 L53.3 -35.4 L53.1 -33.5 L53.1 -31.3 L52.8 -29.3 L52.7 -27.2 L52.3 -25.1 L51.8 -23.2 L51.2 -21.3 L50.5 -19.4 L49.8 -17.5 L49.0 -15.7 L47.9 -14.0 L46.9 -12.2 L45.6 -10.6 L44.3 -9.0 L42.9 -7.4 L41.3 -5.9 L39.7 -4.5 L38.1 -3.2 L36.4 -2.0 L34.7 -0.9 L32.9 0.0 L31.1 0.8 L29.3 1.8 L27.5 2.5 L25.6 3.2 L23.8 4.0 L21.8 4.6 L19.9 5.2 L17.9 5.7 L16.1 6.4 L14.1 6.9 L12.2 7.5 L10.3 8.2 L8.4 8.8 L6.5 9.4 L4.6 10.0 L2.7 10.8 L0.9 11.5 L-1.0 12.2 L-2.8 13.1 L-4.7 13.8 L-6.5 14.6 L-8.3 15.5 L-10.1 16.5 L-11.8 17.5 L-13.6 18.5 L-15.3 19.5 L-17.0 20.6 L-18.7 21.7 L-20.4 22.9 L-22.1 24.1 L-23.7 25.4 L-25.3 26.8 L-26.9 28.1 L-28.5 29.5 L-30.0 31.0 L-31.4 32.5 L-32.9 34.0 L-34.4 35.4 L-34.7 34.3 L-33.7 32.6 L-32.6 30.8 L-31.6 29.1 L-30.4 27.4 L-29.3 25.7 L-28.0 24.1 L-26.7 22.5 L-25.3 20.9 L-23.8 19.3 L-22.4 17.7 L-20.8 16.3 L-19.3 14.9 L-17.7 13.5 L-16.1 12.1 L-14.4 10.8 L-12.8 9.6 L-11.1 8.5 L-9.3 7.4 L-7.6 6.3 L-5.9 5.2 L-4.2 4.3 L-2.4 3.4 L-0.6 2.5 L1.2 1.6 L3.0 0.6 L4.8 -0.1 L6.7 -0.9 L8.5 -1.9 L10.2 -3.0 L11.9 -4.0 L13.6 -5.1 L15.3 -6.2 L17.1 -7.3 L18.7 -8.5 L20.4 -9.7 L22.0 -11.0 L23.6 -12.4 L25.2 -13.7 L26.8 -15.2 L28.3 -16.7 L29.8 -18.2 L31.2 -19.8 L32.5 -21.4 L33.9 -22.9 L35.1 -24.6 L36.2 -26.3 L37.3 -28.0 L38.4 -29.8 L39.4 -31.5 L40.4 -33.3 L41.1 -35.1 L41.9 -37.0 L42.7 -38.8 L43.3 -40.7 L43.9 -42.6 L44.4 -44.6 L44.9 -46.6 L45.1 -48.6 L45.5 -50.7 L45.6 -52.8 L45.8 -54.9 L45.8 -57.0 L45.6 -59.2 L45.5 -61.3 L45.1 -63.3 L44.9 -65.3 L44.2 -67.2 L43.9 -69.3 L43.1 -71.1 L42.4 -73.0 L41.6 -74.8 L40.5 -76.5 L39.5 -78.3 L38.3 -79.9 L37.1 -81.6 L35.7 -83.2 L34.2 -84.8 L32.9 -86.3 L31.3 -87.7 L29.7 -89.1 L28.1 -90.3 L26.4 -91.5 L24.7 -92.7 L23.0 -93.7 L21.2 -94.7 L19.4 -95.7 L17.6 -96.6 L15.8 -97.4 L13.9 -98.0 L12.1 -98.9 L10.2 -99.5Z"/></defs></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><path id="letterT" d="M-104,-68C-50,-58 -4,-56 12,-95C10,-64 40,-56 108,-76C24,-50 13,-20 -15,95C-3,-24 -12,-44 -104,-68Z"/><path id="letterK" d="M-72,-95C-42,-26 -36,-4 90,-92C-6,-6 -12,0 108,80C-22,12 -40,2 -58,95C-48,36 -50,-36 -72,-95Z"/><path id="letterE" d="M-82,-95C-46,-52 18,-70 96,-88C-38,-42 -66,-13 66,-13C-70,-5 -74,84 108,42C36,88 -22,70 -70,95C-42,40 -50,-50 -82,-95Z"/><symbol id="wordmark" viewBox="-426 -98 838 196"><use href="#letterT" x="-318"/><use href="#markPath" x="-109" fill-rule="evenodd"/><use href="#letterK" x="103"/><use href="#letterE" x="302"/></symbol><path id="markPath" d="M-41,-88.9C-14.7,-70.66 10.13,-49.97 38.4,-34.7C32.93,-27.12 28.04,-18.55 23.8,-10.1C33.51,-13.84 42.53,-20.37 51.4,-26.5C60.5,-32.79 69.44,-38.66 76.65,-47.88C78.41,-50.13 80.06,-52.58 80.02,-54.93C79.99,-56.11 79.54,-57.26 78.73,-58.19C77.91,-59.11 76.72,-59.82 75.49,-60.36C70.32,-62.63 64.36,-62.06 58.64,-61.23C47.48,-59.6 37.21,-56.98 26.4,-53.7C41.38,-60.16 56.54,-64.34 72.61,-67.41C80.64,-68.94 88.91,-70.2 96.12,-66.44C97.81,-65.56 99.43,-64.41 99.97,-62.83C100.59,-61.02 99.78,-58.65 98.81,-56.54C97.01,-52.57 94.65,-49.49 92.05,-46.51C86.86,-40.54 80.69,-34.95 74.56,-29.81C68.43,-24.66 62.34,-19.95 55.98,-14.27C54.5,-12.95 53,-11.57 52.3,-10C51.9,-9.1 51.75,-8.14 51.97,-7.25C52.18,-6.37 52.75,-5.57 53.45,-4.91C56.09,-2.44 60.64,-2.02 64.86,-1.68C73.31,-1.02 80.5,-0.74 88.9,0C80.46,3.26 71.38,4.84 62.8,8.37C58.51,10.13 54.35,12.38 50.86,15.38C47.37,18.37 44.54,22.11 42.96,26.23C39.8,34.46 41.6,44.23 45.23,52.8C48.86,61.37 54.32,68.74 58.5,76.8C51.79,69.37 45.69,61.51 39.54,53.71C36.55,49.91 33.55,46.13 29.94,42.74C26.12,39.16 21.62,36.02 16.87,34.7C7.63,32.13 -2.52,36.47 -11.27,41.68C-20.02,46.89 -27.38,52.97 -34,60.6C-23.81,58.87 -13.93,55.08 -4.1,51.8C-9,54.23 -14.06,56.22 -19.13,58.17C-21.67,59.14 -24.21,60.1 -26.84,60.93C-29.73,61.85 -32.72,62.6 -35.38,63.84C-45.55,68.59 -50.87,80.49 -58,88.9C-54.09,81.27 -48.24,74.5 -44.7,66.8C-55.47,69.2 -66.06,71.58 -77.1,72.19C-82.76,72.5 -88.53,72.34 -93.69,70C-96.14,68.88 -98.46,67.27 -99.54,65.02C-100.73,62.54 -100.43,59.28 -99.5,56.42C-97.71,50.97 -93.6,46.97 -89.35,43.24C-85.1,39.52 -80.72,36.08 -76.12,32.89C-66.91,26.52 -56.8,21.14 -46.87,16.04C-36.95,10.94 -27.2,6.12 -16.46,1.09C-13.9,-0.11 -11.29,-1.32 -9.63,-2.98C-8.81,-3.81 -8.22,-4.75 -8.4,-5.63C-8.62,-6.68 -9.95,-7.64 -11.35,-8.4C-16.26,-11.07 -22.1,-11.38 -27.82,-11.14C-50.68,-10.18 -71.53,-0.43 -91.1,10.3C-82.52,1.89 -72.32,-5.11 -61.72,-10.86C-56.3,-13.8 -50.77,-16.41 -45.03,-18.92C-39.29,-21.44 -33.33,-23.85 -28.4,-27.57C-23.68,-31.12 -19.9,-35.85 -18.18,-41.34C-16.38,-47.07 -16.84,-53.62 -18.79,-59.55C-22.69,-71.39 -32.59,-80.72 -41,-88.9ZM-15.4,19.1C-28.2,23.4 -41.18,29.42 -53.42,35.96C-59.53,39.23 -65.46,42.63 -71.01,47.15C-73.78,49.41 -76.46,51.95 -77.79,55.13C-78.4,56.6 -78.73,58.21 -78.38,59.63C-77.98,61.28 -76.66,62.68 -75.05,63.5C-72.07,65.01 -68.1,64.49 -64.6,64.28C-61.1,64.06 -58.07,64.14 -54.52,64.22C-50.96,64.3 -46.88,64.38 -43.88,62.97C-40.88,61.56 -38.96,58.66 -37.07,55.74C-29.35,43.82 -22.02,31.53 -15.4,19.1Z" fill-rule="evenodd"/></defs></svg>
 <canvas id="stage" aria-hidden="true"></canvas>
 
 <div class="ignite" id="ignite" data-ui>
   <svg class="ign-art" id="igniteArt" viewBox="-104 -104 208 208" aria-hidden="true"><path pathLength="1"/></svg>
   <div class="ign-foot">
     <p id="igniteLine"></p>
-    <div class="ign-ask mono" id="igniteAsk">
+    <div class="ign-ask mono">
       <button id="igniteOn" type="button">sound on</button>
       <button id="igniteOff" type="button">continue without sound</button>
     </div>
@@ -340,7 +343,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 
   <section class="skell" id="skell" data-scene="skell" data-h="5">
     <div class="pin">
-      <img class="fallback-art" id="skellArt" alt="">
+      <img class="fallback-art" id="skellArt" loading="lazy" alt="">
       <div class="cap skell-cap">
         <h2 id="skellTitle"></h2>
         <p class="lede" id="skellText"></p>
@@ -359,7 +362,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 
   <section class="games" id="playing" data-scene="games" data-h="games">
     <div class="pin">
-      <img class="fallback-art" id="gameArt" alt="">
+      <img class="fallback-art" id="gameArt" loading="lazy" alt="">
       <div class="cap game-cap">
         <h2 id="gameTitle"></h2>
         <p class="facts mono" id="gameFacts"></p>
@@ -385,7 +388,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 
   <section class="listen" id="listening" data-scene="listening" data-h="listening">
     <div class="pin">
-      <img class="fallback-art square" id="trackArt" alt="">
+      <img class="fallback-art square" id="trackArt" loading="lazy" alt="">
       <div class="cap listen-cap">
         <p class="lyric" id="trackLyric" aria-live="polite"></p>
         <h2 id="trackTitle" data-ui tabindex="0" role="button"></h2>
@@ -403,6 +406,10 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   <section class="dive" id="contact" data-scene="links" data-h="8">
     <div class="pin">
       <nav class="dive-links" id="diveLinks" aria-label="Links" data-ui></nav>
+      <footer class="dive-base mono" data-ui>
+        <ul><li><a href="/now">now</a></li><li><a href="/uses">uses</a></li></ul>
+        <p><span id="diveClock"></span><span>© <span id="diveYear"></span> Take</span></p>
+      </footer>
       <div class="room-fallback" data-ui>
         <a class="mail" id="mail" href="#"></a>
         <ul class="links mono" id="links"></ul>
@@ -484,7 +491,6 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 };
 
 window.takeProfile = profile;
-// the hat, the snow and one page of the board. it starts and ends on its own, by the calendar of where i live
 window.takeSeason = (() => {
   const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: profile.timezone }).format(new Date()).split("-").map(Number);
   const wait = (what, days) => [what, days === 1 ? "TOMORROW" : `IN ${days} DAYS`, ""];
@@ -493,6 +499,9 @@ window.takeSeason = (() => {
 })();
 document.documentElement.classList.toggle("winter", Boolean(window.takeSeason));
 const $ = (id) => document.getElementById(id);
+const write = (id, text) => {
+  if ($(id).textContent !== text) $(id).textContent = text;
+};
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function esc(value) {
@@ -541,7 +550,6 @@ async function api(path) {
   return response.json();
 }
 
-// asks again every so often, less and less while it fails, and never with the tab hidden
 function poll(load, every) {
   let wait = every;
   let timer = 0;
@@ -588,7 +596,7 @@ const music = {
   failures: 0,
   watch: 0,
   stall: 0,
-  errorCode: 0,
+  beat: 0,
   matches: new Map(),
   asks: new Map()
 };
@@ -639,12 +647,13 @@ function loadYouTube() {
     const script = document.createElement("script");
     script.src = "https://www.youtube.com/iframe_api";
     script.onerror = () => {
+      script.remove();
       clearTimeout(timeout);
       reject(new Error("YouTube unavailable"));
     };
     document.head.append(script);
   }).catch((error) => {
-    music.script = null;
+    setTimeout(() => (music.script = null), 60000);
     throw error;
   });
 
@@ -782,7 +791,6 @@ const sfx = (() => {
       const s = osc("sine", 220); s.frequency.setValueAtTime(220, t + 0.25); s.frequency.exponentialRampToValueAtTime(110, t + 1.6);
       const gs = env(gain(), t + 0.25, 0.2, 0.08, 1.2); s.connect(gs); send(gs, 0, 0.6); play1(s, t, 1.8);
     },
-    // forty eight leaves falling, each one a small dry slap
     flap(t) { for (let i = 0; i < 46; i++) { const at = t + 0.02 + i * 0.021 + Math.random() * 0.03, n = hiss(at, 0.03), bp = filter("bandpass", 1500 + Math.random() * 1800, 2.2), g = env(gain(), at, 0.001, 0.05 * (1 - i / 70), 0.016); n.connect(bp).connect(g); send(g, Math.random() * 0.8 - 0.4, 0.12); } },
     tick(t) { const o = osc("triangle", 1900); const g = env(gain(), t, 0.001, 0.11, 0.03); o.connect(g); send(g, 0, 0.15); play1(o, t, 0.05); },
     knock(t, f, peak, pan) {
@@ -825,7 +833,6 @@ const sfx = (() => {
     },
   };
   function play(name, opts = {}) {
-    // the rooms that show up in the menu are only pictures of themselves, so they keep quiet
     if (!sounds[name] || !level() || document.hidden || (html.classList.contains("menu-open") && !opts.menu)) return;
     const c = ensure();
     if (!c) return;
@@ -883,9 +890,8 @@ function ensurePlayer() {
               onAutoplayBlocked: () => {
                 music.blocked = true;
               },
-              onError: (event) => {
+              onError: () => {
                 clearTimeout(timer);
-                music.errorCode = Number(event && event.data) || 0;
                 music.loaded = "";
                 nextCandidate();
               }
@@ -917,7 +923,7 @@ async function resolveTrack(track, artist) {
     .catch(() => ({ videoIds: [] }))
     .then((body) => {
       const ids = (Array.isArray(body.videoIds) ? body.videoIds : []).filter((id) => /^[\w-]{11}$/.test(id));
-      const match = { videoIds: ids, videoId: ids[0] || "", available: ids.length > 0, expires: Date.now() + (ids.length ? 6 * 3600000 : 60000) };
+      const match = { videoIds: ids, expires: Date.now() + (ids.length ? 6 * 3600000 : 60000) };
       music.matches.set(key, match);
       return match;
     })
@@ -938,7 +944,7 @@ function watchStart(request) {
     }
     music.stall = setTimeout(() => {
       if (request !== music.generation || music.playing) return;
-      let state = -1;
+      let state;
       try {
         state = music.player.getPlayerState();
       } catch {
@@ -996,7 +1002,7 @@ async function playVideo(id, offset, source, keep) {
 
 function playMatch(match, offset, source) {
   music.candidates = match.videoIds.slice(1).map((id) => ({ id, offset, source }));
-  return playVideo(match.videoId, offset, source, true);
+  return playVideo(match.videoIds[0], offset, source, true);
 }
 
 function nextCandidate() {
@@ -1069,7 +1075,7 @@ function syncSpotify() {
 
   if (live && music.warm !== song.id) {
     music.warm = song.id;
-    resolveTrack(song.title, song.artist).catch(() => {});
+    resolveTrack(song.title, song.artist);
   }
   if (!live) music.warm = "";
 
@@ -1106,7 +1112,7 @@ function syncSpotify() {
   resolveTrack(song.title, song.artist)
     .then((match) => {
       if (music.key !== id || music.source === "manual") return false;
-      return match.available ? playMatch(match, livePosition() || 0, "spotify") : false;
+      return match.videoIds.length ? playMatch(match, livePosition() || 0, "spotify") : false;
     })
     .catch(() => false)
     .then((started) => {
@@ -1119,30 +1125,33 @@ function syncSpotify() {
     });
 }
 
+function followLive() {
+  clearTimeout(music.beat);
+  syncSpotify();
+  paintSound();
+  if (music.entered && livePosition() !== null && (music.playing || !document.hidden)) music.beat = setTimeout(followLive, 1000);
+}
+
 function startMusic() {
   if (music.entered) return;
   music.entered = true;
   $("sound").hidden = false;
-  paintSound();
-  setInterval(() => {
-    syncSpotify();
-    paintSound();
-  }, 1000);
   const onGesture = () => {
     unlockClip();
     if (!music.muted) sfx.unlock();
     retryBlocked();
   };
-  ["pointerup", "touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, onGesture, { passive: true }));
+  ["touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, onGesture, { passive: true }));
   document.addEventListener("visibilitychange", () => {
     retryBlocked();
-    syncSpotify();
+    followLive();
+    turnLyric();
   });
   window.addEventListener("online", () => {
     music.retryAt = 0;
-    syncSpotify();
+    followLive();
   });
-  syncSpotify();
+  followLive();
 }
 
 async function previewFor(song) {
@@ -1161,7 +1170,7 @@ async function previewFor(song) {
 async function playPreview(song, token) {
   if (manual.previewed === token) return true;
   manual.previewed = token;
-  let url = "";
+  let url;
   try {
     url = await previewFor(song);
   } catch {
@@ -1208,15 +1217,10 @@ async function toggleSong(song) {
   paintTrack();
 
   if (music.entered) {
-    let match = null;
-    try {
-      match = await resolveTrack(song.title, song.artist.split(",")[0].trim());
-    } catch {
-      match = null;
-    }
+    const match = await resolveTrack(song.title, song.artist.split(",")[0].trim());
     if (token !== manual.token) return;
 
-    if (match && match.available) {
+    if (match.videoIds.length) {
       manual.starting = true;
       const started = await playMatch(match, 0, "manual");
       manual.starting = false;
@@ -1292,43 +1296,36 @@ async function fetchLyrics(song, seconds) {
 
 const html = document.documentElement;
 
-const lyrics = { id: "", rows: [], index: -2, cache: new Map(), timer: 0 };
+const lyrics = { id: "", rows: [], text: "", timer: 0, cache: new Map() };
 async function followLyrics(song) {
   const id = song ? song.id : "";
-  if (id === lyrics.id) return;
-  lyrics.id = id;
-  lyrics.rows = [];
-  lyrics.index = -2;
-  clearInterval(lyrics.timer);
-  paintLyric("");
-  if (!song) return;
-  let rows = lyrics.cache.get(id);
-  if (!rows) {
-    rows = await fetchLyrics(song).catch(() => []);
-    lyrics.cache.set(id, rows);
-  }
-  if (lyrics.id !== id) return;
-  lyrics.rows = rows;
-  lyrics.timer = setInterval(() => {
-    const at = livePosition();
-    let index = -1;
-    for (let i = 0; i < lyrics.rows.length; i++) if (lyrics.rows[i].time <= at) index = i;
-    if (index !== lyrics.index) {
-      lyrics.index = index;
-      paintLyric(currentLyric());
+  if (id !== lyrics.id) {
+    lyrics.id = id;
+    lyrics.rows = lyrics.cache.get(id) || [];
+    if (song && !lyrics.cache.has(id)) {
+      turnLyric();
+      const rows = await fetchLyrics(song);
+      lyrics.cache.set(id, rows);
+      if (lyrics.id !== id) return;
+      lyrics.rows = rows;
     }
-  }, 250);
+  }
+  turnLyric();
 }
-function currentLyric() {
-  const row = lyrics.rows[lyrics.index];
-  return row ? row.text : "";
+function turnLyric() {
+  clearTimeout(lyrics.timer);
+  const now = livePosition() === null ? -1 : livePosition() * 1000;
+  const next = lyrics.rows.findIndex((row) => row.at > now);
+  const row = lyrics.rows[(next < 0 ? lyrics.rows.length : next) - 1];
+  lyrics.text = row && now >= 0 ? row.text : "";
+  paintLyric();
+  if (next >= 0 && now >= 0 && !document.hidden) lyrics.timer = setTimeout(turnLyric, lyrics.rows[next].at - now);
 }
-function paintLyric(text) {
-  const now = document.querySelector("#now .lyric");
-  if (now) now.textContent = text;
+function paintLyric() {
+  const line = document.querySelector("#now .lyric");
+  if (line && line.textContent !== lyrics.text) line.textContent = lyrics.text;
   const item = plays.items[plays.focus];
-  const live = item && dock.song && fold(dock.song.title) === fold(item.title);
-  $("trackLyric").textContent = live ? text : "";
+  write("trackLyric", item && dock.song && fold(dock.song.title) === fold(item.title) ? lyrics.text : "");
 }
 
 const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline", unknown: "" };
@@ -1341,7 +1338,6 @@ async function loadDiscord() {
     paintDiscord(body.data);
     return true;
   }
-  // a short cut keeps what was there, a long one stops saying i am online
   if (live.presence && live.status !== "unknown" && Date.now() - live.at > 40000) {
     paintDiscord({ discord_status: "unknown", activities: [] });
     games.history.forEach((game) => { game.active = false; });
@@ -1352,12 +1348,11 @@ async function loadDiscord() {
   paintDesk();
   return false;
 }
-// name, photo and link always come from the account the bot follows
 function paintUser(user) {
   live.user = user;
   const name = user.display_name || user.global_name || user.username;
-  if (name) $("who").textContent = name;
-  if (user.username) $("handle").textContent = `@${user.username}`;
+  if (name) write("who", name);
+  if (user.username) write("handle", `@${user.username}`);
   const photo = !user.avatar ? "" : user.avatar === "preview" ? "preview/avatar.png" : `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.${String(user.avatar).startsWith("a_") ? "gif" : "png"}?size=160`;
   if (photo !== live.avatar) {
     live.avatar = photo;
@@ -1378,10 +1373,10 @@ function paintDiscord(data) {
   const image = game && game.assets && game.assets.large_image;
   live.game = game ? { name: game.name, detail: [game.details, game.state].filter(Boolean).join(" · "), icon: /^https:/i.test(image || "") ? image : "" } : null;
   $("avatar").dataset.status = live.status;
-  $("statusLabel").textContent = statusLabels[live.status];
+  write("statusLabel", statusLabels[live.status]);
   const custom = (data.activities || []).find((item) => item.type === 4 && item.state);
   live.custom = custom ? String(custom.state).trim() : "";
-  $("custom").textContent = live.custom;
+  write("custom", live.custom);
   $("custom").hidden = !custom;
 
   const track = data.listening_to_spotify && data.spotify;
@@ -1401,7 +1396,7 @@ function paintDiscord(data) {
     dock.start = 0;
     dock.end = 0;
   }
-  syncSpotify();
+  followLive();
   followLyrics(dock.song);
   if (plays.recent.length || dock.song) composePlays();
   paintNow();
@@ -1411,12 +1406,13 @@ function paintDiscord(data) {
 }
 function paintNow() {
   const rows = [];
-  if (dock.song) rows.push(`<li>${dock.song.art ? `<img class="icon" src="${esc(dock.song.art)}" alt="">` : '<i class="icon">♪</i>'}<div><span>${esc(dock.song.title)} — ${esc(dock.song.artist)}</span><em class="lyric">${esc(currentLyric())}</em></div></li>`);
+  if (dock.song) rows.push(`<li>${dock.song.art ? `<img class="icon" src="${esc(dock.song.art)}" alt="">` : '<i class="icon">♪</i>'}<div><span>${esc(dock.song.title)} — ${esc(dock.song.artist)}</span><em class="lyric"></em></div></li>`);
   if (live.game) rows.push(`<li>${live.game.icon ? `<img class="icon" src="${esc(live.game.icon)}" alt="">` : `<i class="icon">${esc(live.game.name.charAt(0))}</i>`}<div><span>${esc(live.game.name)}</span>${live.game.detail ? `<em>${esc(live.game.detail)}</em>` : ""}</div></li>`);
   const html = rows.join("");
   if (html === live.rows) return;
   live.rows = html;
   $("now").innerHTML = html;
+  paintLyric();
 }
 
 const STATUS_COLOR = { online: [0.23, 0.78, 0.42], idle: [1.0, 0.68, 0.16], dnd: [0.95, 0.27, 0.29], offline: [0.5, 0.52, 0.56] };
@@ -1475,7 +1471,7 @@ function paintContact() {
   stageCall("contact", rows);
 }
 
-const plays = { items: [], recent: [], focus: 0, sig: "" };
+const plays = { items: [], recent: [], spare: [], failed: false, focus: 0, sig: "" };
 function sharpCover(url) {
   return /^https:\/\/is\d+-ssl\.mzstatic\.com\//i.test(url || "") ? url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, "/1200x1200bb.jpg") : url || "";
 }
@@ -1486,21 +1482,27 @@ async function statsRequest(path, params) {
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
-async function loadPlays(fallback) {
-  let items = [];
+async function loadPlays() {
   try {
     const body = await statsRequest("/streams/recent", { limit: 20 });
-    items = (body.items || [])
+    plays.recent = (body.items || [])
       .filter((item) => item.track && item.track.name)
       .map((item) => {
         const album = (item.track.albums || []).find((entry) => entry && entry.image);
         return { id: String(item.track.id || item.track.name), title: item.track.name, artist: (item.track.artists || []).map((artist) => artist.name).join(", "), image: album ? sharpCover(album.image) : "", at: Date.parse(item.endTime) || 0 };
       });
+    plays.failed = false;
+    composePlays();
+    return true;
   } catch {
-    items = (fallback || []).map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: sharpCover(song.cover), at: song.listenedAt }));
-    if (!items.length) return false;
+    plays.failed = true;
+    useSpare();
+    return false;
   }
-  plays.recent = items;
+}
+function useSpare() {
+  if (!plays.failed || plays.recent.length || !plays.spare.length) return;
+  plays.recent = plays.spare;
   composePlays();
 }
 function composePlays() {
@@ -1520,11 +1522,15 @@ function composePlays() {
   const items = list.slice(0, 4);
   const sig = items.map((item) => `${item.title}|${item.image}`).join("\n");
   if (!items.length || sig === plays.sig) return;
+  const grown = items.length !== plays.items.length;
   plays.sig = sig;
   plays.items = items;
-  flow.dirty = true;
   plays.focus = Math.min(plays.focus, items.length - 1);
-  showSection("listening", true);
+  if ($("listening").hidden) {
+    $("listening").hidden = false;
+    paintRooms();
+  }
+  if (grown) sizeSections();
   stageCall("listening", items.map((item) => ({ title: item.title, artist: item.artist, image: via(item.image) })));
   paintTrack();
   paintContact();
@@ -1535,11 +1541,11 @@ function paintTrack(note) {
   if (!item) return;
   const current = dock.song && fold(dock.song.title) === fold(item.title);
   const mine = manual.id === item.id;
-  $("trackWhen").textContent = note || (manual.pending === item.id ? "loading preview" : mine ? "playing here" : current ? "listening now" : item.at ? `played ${agoText(item.at)}` : "");
-  $("trackTitle").textContent = item.title;
+  write("trackWhen", note || (manual.pending === item.id ? "loading preview" : mine ? "playing here" : current ? "listening now" : item.at ? `played ${agoText(item.at)}` : ""));
+  write("trackTitle", item.title);
   $("trackTitle").setAttribute("aria-label", `${mine ? "Stop" : "Play a preview of"} ${item.title} by ${item.artist}`);
-  $("trackArtist").textContent = item.artist;
-  $("trackLyric").textContent = current ? currentLyric() : "";
+  write("trackArtist", item.artist);
+  paintLyric();
   const art = via(item.image);
   if (!art) $("trackArt").removeAttribute("src");
   else if ($("trackArt").getAttribute("src") !== art) $("trackArt").src = art;
@@ -1549,7 +1555,8 @@ const games = { history: [], art: new Map(), sig: "", items: [], focus: 0 };
 async function loadActivity() {
   const body = await api("/api/activity").catch(() => null);
   if (!body?.success) return false;
-  if (!plays.items.length) loadPlays(body.songs);
+  plays.spare = body.songs.map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: sharpCover(song.cover), at: song.listenedAt }));
+  useSpare();
   const sig = JSON.stringify(body.games);
   if (sig === games.sig) return true;
   games.sig = sig;
@@ -1576,10 +1583,12 @@ function renderGames() {
   const items = gameList();
   const sig = items.map((item) => `${item.title}|${item.image}`).join("\n");
   const changed = sig !== games.items.map((item) => `${item.title}|${item.image}`).join("\n");
+  const grown = items.length !== games.items.length;
   games.items = items;
-  flow.dirty = true;
-  sizeSections();
-  paintRooms();
+  if (grown) {
+    sizeSections();
+    paintRooms();
+  }
   if (changed) stageCall("playing", items.map((item) => ({ title: item.title, image: via(item.image) })));
   if (!items.length) return;
   paintDesk();
@@ -1589,8 +1598,8 @@ function renderGames() {
 function paintGame() {
   const item = games.items[games.focus];
   if (!item) return;
-  $("gameTitle").textContent = item.title;
-  $("gameFacts").textContent = [item.sub, item.active ? "playing now" : `played ${agoText(item.last)}`, item.total >= 60000 ? `${durationText(item.total)} this week` : ""].filter(Boolean).join(", ");
+  write("gameTitle", item.title);
+  write("gameFacts", [item.sub, item.active ? "playing now" : `played ${agoText(item.last)}`, item.total >= 60000 ? `${durationText(item.total)} this week` : ""].filter(Boolean).join(", "));
   if (item.image && $("gameArt").getAttribute("src") !== via(item.image)) $("gameArt").src = via(item.image);
 }
 
@@ -1635,14 +1644,8 @@ function measure() {
   flow.list = [...document.querySelectorAll("[data-scene]")].filter((el) => el.offsetHeight).map((el) => ({ el, name: el.dataset.scene, top: el.offsetTop, h: el.offsetHeight }));
   flow.dirty = false;
 }
-function showSection(id, on) {
-  if ($(id).hidden === !on) return;
-  $(id).hidden = !on;
-  paintRooms();
-  sizeSections();
-}
 const captionRange = {
-  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.08, 0.9], desk: [0, 1], links: [0.72, 1.1]
+  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.08, 0.9], desk: [0, 1], links: [0.9, 1.1]
 };
 const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", garage: "garage", listening: "music", desk: "desk", links: "links" };
 const focusOf = {
@@ -1699,9 +1702,11 @@ function tickFlow() {
   if (focusOf[cur.name]) focusOf[cur.name](p);
   window.takeScroll = { y: flow.sy, name: cur.name, p, index };
 }
-function loopFlow() {
-  tickFlow();
+function loopFlow(now) {
   requestAnimationFrame(loopFlow);
+  flow.lenis?.raf(now);
+  tickFlow();
+  window.takeFrame?.(now);
 }
 function goTo(hash) {
   const target = document.querySelector(hash);
@@ -1723,23 +1728,18 @@ function setupFlow() {
     closeMenu();
     goTo(link.getAttribute("href"));
   });
-  window.takeLenisReady = (Lenis) => {
-    if (calm || window.matchMedia("(pointer: coarse)").matches) return;
-    flow.lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true });
-    const raf = (time) => {
-      flow.lenis.raf(time);
-      requestAnimationFrame(raf);
-    };
-    requestAnimationFrame(raf);
-  };
-  if (window.LenisClass) window.takeLenisReady(window.LenisClass);
+  if (!calm && !window.matchMedia("(pointer: coarse)").matches) {
+    import("/assets/vendor/lenis-1.1.13.js")
+      .then(({ default: Lenis }) => (flow.lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.9, smoothWheel: true })))
+      .catch(() => {});
+  }
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   window.scrollTo(0, 0);
-  loopFlow();
+  tickFlow();
+  requestAnimationFrame(loopFlow);
 }
 
-// where to stand in each room the first time it is seen, instead of the doorway the scroll goes through
-const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: () => 0.95 / (1.1 + Math.max(1, plays.items.length)), desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 0.77 };
+const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: () => 0.95 / (1.1 + Math.max(1, plays.items.length)), desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 1 };
 const placeOf = (name) => (typeof standAt[name] === "function" ? standAt[name]() : standAt[name] || 0);
 const menu = { wait: 0 };
 function jump(name) {
@@ -1777,7 +1777,6 @@ function closeMenu() {
     if (!html.classList.contains("menu-open")) $("menu").hidden = true;
   }, 700);
 }
-// the small picture turns into the room first, then the page goes there behind it, and only then it opens up
 async function enterRoom(link) {
   const name = link.dataset.room;
   if (link.hasAttribute("aria-current")) return closeMenu();
@@ -1791,7 +1790,6 @@ async function enterRoom(link) {
 function paintRooms() {
   const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden && (el.id !== "playing" || games.items.length));
   const link = (el, inside) => `<a href="#${el.id}" data-room="${el.dataset.scene}">${inside}</a>`;
-  // the logo already takes you to the top, so the first room does not need a line here
   $("menuMain").innerHTML = nodes.slice(1).map((el, i) => `<li style="--i:${i}">${link(el, roomNames[el.dataset.scene])}</li>`).join("");
   $("rooms").innerHTML = nodes.map((el) => link(el, `<span>${roomNames[el.dataset.scene]}</span>`)).join("");
 }
@@ -1809,7 +1807,6 @@ function setupMenu() {
   list.addEventListener("pointerleave", (event) => event.pointerType === "mouse" && html.classList.contains("menu-open") && show(null));
   list.addEventListener("focusin", (event) => event.target.matches(":focus-visible") && show(event.target));
   $("menu").addEventListener("click", (event) => {
-    // the names breathe, and a thumb that lands between two of them still means the nearest one
     const near = (a) => { const box = a.getBoundingClientRect(); return event.clientX > box.right + 24 ? 99 : Math.abs(event.clientY - (box.top + box.bottom) / 2); };
     const link = event.target.closest("a") || (event.detail ? [...list.querySelectorAll("a")].find((a) => near(a) < 32) : null);
     if (!link) return closeMenu();
@@ -1827,7 +1824,8 @@ function setupMenu() {
 function renderStatic() {
   $("links").innerHTML = profile.links.map((link) => `<li><a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)} ↗</a></li>`).join("");
   const dive = [...profile.links, ...(profile.mail ? [{ label: "mail", handle: profile.mail, href: `mailto:${profile.mail}` }] : [])];
-  $("diveLinks").innerHTML = dive.map((link) => `<a href="${esc(link.href)}"${link.href.startsWith("mailto:") ? "" : ' target="_blank" rel="noopener"'}>${esc(link.label)}${link.handle ? ` ${esc(link.handle)}` : ""}</a>`).join("") + '<a href="/now">now</a><a href="/uses">uses</a><a href="#listening">what is playing</a>';
+  $("diveLinks").innerHTML = dive.map((link) => `<a href="${esc(link.href)}"${link.href.startsWith("mailto:") ? "" : ' target="_blank" rel="noopener"'}>${esc(link.label)}${link.handle ? ` ${esc(link.handle)}` : ""}</a>`).join("");
+  $("diveYear").textContent = String(new Date().getFullYear());
   $("mail").href = `mailto:${profile.mail}`;
   $("mail").textContent = profile.mail;
   $("year").textContent = String(new Date().getFullYear());
@@ -1846,9 +1844,16 @@ function setupClock() {
   } catch {
     return;
   }
-  const paint = () => ($("clock").textContent = `${profile.place.toLowerCase()} · ${format.format(new Date()).toLowerCase()}`);
+  let timer = 0;
+  const paint = () => {
+    clearTimeout(timer);
+    const hour = `${profile.place.toLowerCase()} · ${format.format(new Date()).toLowerCase()}`;
+    write("clock", hour);
+    write("diveClock", hour);
+    if (!document.hidden) timer = setTimeout(paint, 60000 - (Date.now() % 60000));
+  };
+  document.addEventListener("visibilitychange", paint);
   paint();
-  setInterval(paint, 30000);
 }
 function setupLetter() {
   const data = profile.letter;
@@ -1858,7 +1863,6 @@ function setupLetter() {
   opener.hidden = false;
   layer.setAttribute("aria-label", `a letter ${data.to}`);
   const page = `<div class="page"><p class="hello">${esc(data.hello)}</p><div class="words">${data.lines.map((line) => `<p>${esc(line)}</p>`).join("")}</div><p class="sign">${esc(data.sign)}<svg viewBox="0 0 370 60" aria-hidden="true"><path pathLength="1" d="M6,34C92,12 214,6 356,16C262,20 158,30 96,50C168,38 236,34 300,36"/></svg></p></div>`;
-  // each third is a window to the same page. only the middle one speaks to a screen reader
   const third = (i) => `<div class="third"${i === 1 ? "" : ' aria-hidden="true"'}><div class="face">${page}</div>${i === 1 ? "" : '<div class="back"></div>'}</div>`;
   const clip = '<svg class="clip" viewBox="0 0 44 124" aria-hidden="true"><defs><linearGradient id="clipSteel" x1="0" x2="1" y1="0" y2="0.3"><stop offset="0" stop-color="#6e7276"/><stop offset="0.28" stop-color="#f7f9fa"/><stop offset="0.5" stop-color="#8f9498"/><stop offset="0.74" stop-color="#fdfefe"/><stop offset="1" stop-color="#6a6e72"/></linearGradient></defs><path d="M30,42V94C30,108 14,108 14,94V22C14,2 38,2 38,22V100C38,124 6,124 6,100V40" fill="none" stroke="url(#clipSteel)" stroke-width="3.6" stroke-linecap="round"/></svg>';
   const close = () => {
@@ -1875,7 +1879,6 @@ function setupLetter() {
     }, calm ? 0 : 340);
   };
   opener.addEventListener("click", async () => {
-    // the ink has to be there before the paper opens
     await Promise.race([Promise.all(['17px "Take Script"', '17px "Take Fell"'].map((font) => document.fonts.load(font))), new Promise((done) => setTimeout(done, 1500))]).catch(() => {});
     sheet.innerHTML = [0, 1, 2].map(third).join("") + (data.gif ? `<figure class="photo"><img src="${esc(data.gif)}" alt="">${clip}</figure>` : "");
     sheet.querySelector("img")?.addEventListener("error", (event) => event.target.closest("figure").remove());
@@ -1891,7 +1894,7 @@ function setupLetter() {
 
 function runIgnition(onEnter) {
   const gate = $("ignite");
-  let returning = false;
+  let returning;
   try {
     const at = Number(localStorage.getItem("intro-at"));
     returning = Boolean(at) && Date.now() - at < profile.introRepeatHours * 3600000 && !/[?&]intro\b/.test(location.search);
@@ -1956,7 +1959,6 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=20"></script>
-<script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
+<script type="module" src="/assets/stage.js?v=21"></script>
 </body>
 </html>

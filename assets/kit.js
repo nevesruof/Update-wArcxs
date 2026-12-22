@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=21";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -8,16 +8,16 @@ export const ease2 = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 export const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 export const band = (p, a, b) => clamp((p - a) / (b - a));
 export const hump = (p, a, b, c, d) => band(p, a, b) * (1 - band(p, c, d));
-export const clock = { frame: 0 };
+export const minute = () => Math.floor(Date.now() / 60000);
 export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// safari ignora el ancho de una fuente en un canvas, por eso guarde cada ancho como una familia aparte
 export const FONT = {
-  brand: '"Michroma", system-ui, sans-serif',
+  wide: '"Take Wide", system-ui, sans-serif',
   tall: '"Take Tall", "Arial Narrow", system-ui, sans-serif',
   text: '"Take Text", system-ui, sans-serif',
   mono: '"Take Mono", ui-monospace, monospace',
 };
-// safari ignores the width keyword in a canvas font, so each width is a family of its own
 export const tall = (px, weight = 700) => `${weight} ${px}px ${FONT.tall}`;
 export const text = (px, weight = 400) => `${weight} ${px}px ${FONT.text}`;
 export const mono = (px, weight = 400) => `${weight} ${px}px ${FONT.mono}`;
@@ -26,16 +26,40 @@ const meta = (name, fallback) => document.querySelector(`meta[name="${name}"]`)?
 export const asset = (file) => meta("take-assets", "/assets/") + file;
 export const modelUrl = (name) => asset(`models/${name}${meta("take-models", ".glb")}`);
 
+// en safari la barra cambia innerHeight a medio scroll, por eso mido contra el alto real del lienzo
+export const view = { w: innerWidth, h: innerHeight };
+
+// lo pesado lo pongo en fila y cada cuadro gasta una parte de su tiempo, asi nada cae de golpe a medio scroll
+const BYTES = 5e6, line = [];
+export const share = (bytes = 0) => new Promise((go) => line.push({ cost: bytes / BYTES, go }));
+export async function spend(budget, ms = Infinity) {
+  await null;
+  const end = performance.now() + ms;
+  while (line.length && budget > 0 && performance.now() < end) {
+    const { cost, go } = line.shift();
+    budget -= cost;
+    go();
+    await null;
+  }
+}
+
 let gpu = null;
 export const useRenderer = (renderer) => { gpu = renderer; };
-// a phone gives the whole page one small budget for canvases and past it they stay blank without a warning,
-// so i draw, send it to the gpu and empty the canvas at once
+// el telefono da poca memoria para canvas: dibujo, lo mando a la grafica y lo vacio
 export function canvasTexture(w, h, draw, space = THREE.SRGBColorSpace) {
   const c = document.createElement("canvas"), t = new THREE.CanvasTexture(c);
+  let args = [], queued = false;
+  c.width = c.height = 0;
+  t.version = 0;
   t.colorSpace = space; t.userData = { w, h };
   t.anisotropy = 8;
-  t.userData.redraw = (...args) => {
-    c.width = w; c.height = h;
+  t.userData.redraw = async (...next) => {
+    args = next;
+    if (queued) return;
+    queued = true;
+    await share(t.userData.w * t.userData.h * 4);
+    queued = false;
+    c.width = t.userData.w; c.height = t.userData.h;
     draw(c.getContext("2d"), c, ...args);
     t.needsUpdate = true;
     gpu.initTexture(t);
@@ -94,45 +118,37 @@ export function bakeEnv(renderer, scene, blur = 0) {
   return texture;
 }
 
-function createDecoder() {
-  let worker;
+const decoder = (() => {
+  let worker, serial = 0;
   const tasks = new Map();
-  let serial = 0;
-  const local = async (args) => {
-    const { MeshoptDecoder } = await import("./vendor/meshopt-r170.js");
-    return MeshoptDecoder.decodeGltfBufferAsync(...args);
-  };
-  function close() {
-    worker?.terminate();
-    worker = null;
-    for (const { resolve, args } of tasks.values()) resolve(local(args));
-    tasks.clear();
-  }
-  try {
-    worker = new Worker(new URL("./mesh-worker.js?v=20", import.meta.url), { type: "module" });
+  const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
+  function open() {
+    worker = new Worker(new URL("./mesh-worker.js?v=21", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
-      const task = tasks.get(id);
-      if (!task) return;
+      const { resolve, args } = tasks.get(id);
       tasks.delete(id);
-      task.resolve(bytes || local(task.args));
+      resolve(bytes || local(args));
     };
-    worker.onerror = (event) => { event.preventDefault(); close(); };
-    worker.onmessageerror = close;
-  } catch { close(); }
+    worker.onerror = (event) => {
+      event.preventDefault();
+      worker = null;
+      for (const { resolve, args } of tasks.values()) resolve(local(args));
+      tasks.clear();
+    };
+  }
   return {
-    supported: true, close,
+    supported: true,
     decodeGltfBufferAsync(...args) {
+      if (worker === undefined) try { open(); } catch { worker = null; }
       if (!worker) return local(args);
       return new Promise((resolve) => {
-        const id = serial++;
+        const [count, size, source, mode, filter] = args, copy = source.slice(), id = serial++;
         tasks.set(id, { resolve, args });
-        const [count, size, source, mode, filter] = args;
-        const copy = source.slice();
         worker.postMessage({ id, count, size, copy, mode, filter }, [copy.buffer]);
       });
     },
   };
-}
+})();
 export async function loadBytes(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
@@ -142,32 +158,39 @@ export async function loadBytes(url) {
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return bytes.buffer;
 }
-// the decoded picture is only needed until the gpu has its copy, and keeping both doubles what the car weighs
 function freeImages(scene) {
   const owners = new Map();
   scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const t of Object.values(m)) if (t?.isTexture) owners.set(t.source, (owners.get(t.source) || new Set()).add(t)); });
   for (const [source, users] of owners) if (users.size === 1) [...users][0].onUpdate = () => source.data?.close?.();
 }
 export async function loadModel(url, early) {
-  const loader = new GLTFLoader(), decoder = createDecoder();
+  const loader = new GLTFLoader();
   loader.setMeshoptDecoder(decoder);
-  try {
-    const bytes = (early && (await early)) || (await loadBytes(url));
-    const { scene } = await loader.parseAsync(bytes, "");
-    freeImages(scene);
-    return scene;
-  } finally {
-    decoder.close();
+  const { scene } = await loader.parseAsync((await early) || (await loadBytes(url)), "");
+  freeImages(scene);
+  halve(scene);
+  return scene;
+}
+// three rearma el shader dos veces por cuadro en cada vidrio de dos caras, con una malla por cara me ahorro eso y se ve igual
+function halve(scene) {
+  const panes = [], backs = new Map();
+  scene.traverse((o) => { if (o.isMesh && o.material.transparent && o.material.side === THREE.DoubleSide) panes.push(o); });
+  for (const front of panes) {
+    const m = front.material;
+    if (!backs.has(m)) { backs.set(m, m.clone()); backs.get(m).side = THREE.BackSide; }
+    const back = front.clone(false), { parent } = front;
+    back.material = backs.get(m);
+    parent.children.splice(parent.children.indexOf(front), 0, back);
+    back.parent = parent;
   }
+  backs.forEach((_, m) => { m.side = THREE.FrontSide; });
 }
 const library = new Map();
-// for a model that shows up in two rooms: one download, one copy in memory
 export function sharedModel(name) {
   if (!library.has(name)) library.set(name, loadModel(modelUrl(name)).catch((error) => { library.delete(name); throw error; }));
   return library.get(name);
 }
 const walls = new Map();
-// the pictures on the wall of skell. the games start from the last one, so both rooms have to hold the same texture
 export function wallPicture(file, space = THREE.SRGBColorSpace) {
   if (!walls.has(file)) walls.set(file, new THREE.TextureLoader().loadAsync(asset(`skell/${file}`)).then((t) => {
     t.colorSpace = space; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8;
@@ -193,7 +216,7 @@ export const NOISE = `
     return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x), mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y); }
   float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a*vnoise(p); p = p*2.03 + 17.1; a *= 0.5; } return v; }`;
 
-// i share one mirror for every dark floor: ground() gives the paint, its alpha how much the reflection spreads
+const sight = new THREE.Frustum(), lens = new THREE.Matrix4();
 export function mirrorFloor({ w, d, y = 0, ground, uniforms = {}, scale = 0.5, strength = 1, tint = [1, 1, 1] }) {
   const floor = new Reflector(new THREE.PlaneGeometry(w, d), {
     textureWidth: 512, textureHeight: 512, clipBias: 0.002, multisample: 0,
@@ -233,13 +256,13 @@ export function mirrorFloor({ w, d, y = 0, ground, uniforms = {}, scale = 0.5, s
   const rt = floor.getRenderTarget();
   rt.texture.generateMipmaps = true;
   rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
+  // el reflejo lo dibujo antes del cuadro y no dentro, si los anido three rearma todos los materiales con luz dos veces
   const reflect = floor.onBeforeRender;
-  let drawn = -1;
-  // i draw the reflection once per frame, glass asks for the scene twice from the same camera
-  floor.onBeforeRender = function (...args) {
-    if (args[2] !== floor.userData.eye || drawn === clock.frame) return;
-    drawn = clock.frame;
-    reflect.apply(this, args);
+  floor.onBeforeRender = () => {};
+  floor.userData.reflect = (renderer, scene, camera) => {
+    camera.updateMatrixWorld();
+    sight.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (sight.intersectsObject(floor)) reflect(renderer, scene, camera);
   };
   floor.userData.resize = (width, height, dpr) => rt.setSize(Math.round(width * dpr * scale), Math.round(height * dpr * scale));
   return floor;
@@ -268,7 +291,6 @@ function spline(out, p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t;
   for (const k of ["x", "y", "z"]) out[k] = 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t3);
 }
-// shift slides the picture inside the frame like a view camera: the caption gets its margin and nothing tilts
 export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
   camera.position.copy(view.pos);
   if (drift) { camera.position.x += pointer.x * drift; camera.position.y -= pointer.y * drift * 0.6; }
@@ -284,7 +306,6 @@ export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
 }
 export const cue = (name, options) => window.takeSound && window.takeSound.play(name, options);
 
-// i draw every hung picture with this one: no lighting, a touch of glass, and it can sit flat or bent
 export function screenMaterial({ aspect = 16 / 9, rim = 0.4, blank }) {
   return new THREE.ShaderMaterial({
     uniforms: { tMap: { value: blank }, tNext: { value: blank }, uSwap: { value: 0 }, uAspect: { value: aspect }, uTexAspect: { value: new THREE.Vector2(aspect, aspect) }, uGain: { value: 1 }, uRim: { value: rim }, uBend: { value: 0 }, uRadius: { value: 3 }, uTime: { value: 0 }, uLift: { value: new THREE.Vector2(1, 1) } },
@@ -315,7 +336,6 @@ export function screenMaterial({ aspect = 16 / 9, rim = 0.4, blank }) {
       }`,
   });
 }
-// dark box art and night captures read as black holes in a dark room, so i lift only those by their median
 export function lift(texture) {
   try {
     const img = texture.image, w = 48, h = Math.max(1, Math.round((48 * img.height) / img.width));
@@ -328,5 +348,4 @@ export function lift(texture) {
     return clamp(Math.log(0.4) / Math.log(Math.max(0.02, tones[tones.length >> 1])), 0.62, 1);
   } catch { return 1; }
 }
-// a canvas i already emptied has no size left, it only remembers the one it was drawn at
 export const shape = (texture) => { const at = texture?.userData?.w ? { width: texture.userData.w, height: texture.userData.h } : texture?.image; return at?.width ? at.width / at.height : 16 / 9; };

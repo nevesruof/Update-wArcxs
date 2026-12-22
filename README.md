@@ -14,7 +14,7 @@ Cada sala se abre desde un objeto de la anterior.
 | `garage` | El mismo 911 a tamaño real: contorno, faros, túnel, despiece y salida entre pórticos de hormigón | El coche se va y la estela de su luz trasera, vista de canto, es la línea por la que entra la música |
 | `listening` | La funda del disco, tan alta como la pantalla, de pie sobre el agua de `kv`; la pared toma el color de la portada y el disco asoma por arriba, girando si suena algo. Al terminar cada canción la funda cae al agua y detrás está la siguiente | La última funda es la que está sobre el escritorio |
 | `desk` | Escritorio con lo de Take: un plano del 911, la hoja donde salió el emblema de Skell, el disquete de ForgeLauncher, una etiqueta de evidencia por los screenshares y un listado impreso con el código de esta página; además uses, foto y estado de Discord, capturas, carta, vinilo y cuaderno. Los papeles se arrastran y se apilan. Un asistente con la hora de la ciudad y la canción, y un tablero de paletas que va pasando la canción, el juego y lo que hay en construcción. En las tres pantallas, el 911 en blanco | La cámara se sienta frente al monitor, que está bloqueado |
-| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro está el mismo estudio de la pantalla de bloqueo, ya sin el coche: una lista con los enlaces, un objeto por cada uno y una barra con la canción y la hora | |
+| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro hay una terminal flotando, y de ella salen volando los enlaces hasta quedar uno debajo de otro | |
 
 ## Archivos
 - `index.html`: HTML, CSS, datos en vivo (Discord, Stats.fm, juegos, letras, reproductor), sonido y scroll. `profile` tiene los textos; `captionRange` y `data-h` controlan cuándo aparece cada texto y cuánto mide cada sección. `standAt` es el punto de cada sala al que lleva el menú.
@@ -24,19 +24,19 @@ Cada sala se abre desde un objeto de la anterior.
 - `assets/things.js`: los objetos del escritorio, el asistente y el tablero. `LEFT` dice dónde está cada cosa, en ancho y en vertical.
 - `assets/blocks.js`: la pared de bloques. Es la misma malla al final de Skell y al principio de los juegos, por eso el corte no se nota.
 - `assets/music.js`: la funda, el disco y las caídas al agua. Los tamaños se miden igual que en `index.html`.
-- `assets/props.js`: el objeto de cada enlace, más el disquete y el sello de lacre que también usa el escritorio.
 - `assets/winter.js`, `assets/winter/`: el gorro y la nieve. Ver «Edición de invierno».
 - `assets/letter/paper.webp`: el papel de la carta, con los dobleces, el borde rasgado y el emblema en seco.
 - `assets/skell.bin`: el volumen del emblema de Skell. `assets/skell/world-*.webp` son las dos capturas sin el emblema, ampliadas, y `depth-*.webp` su profundidad y su cielo.
 - `assets/porsche.js`: carga del 911 y el encuadre que comparten la galería y el garage.
 - `assets/lock.js`: la pantalla de bloqueo, entera en el shader del monitor. `AT` marca en qué punto del scroll pasa cada cosa; la cámara (`desk.js`) y el interior (`portal.js`) leen las mismas marcas.
-- `assets/portal.js`: el espacio dentro del monitor. `PLACE` dice dónde está cada cosa, en ancho y en vertical.
+- `assets/portal.js`: el espacio dentro del monitor: la terminal, la lista de enlaces y las partículas.
 - `assets/triptych/`: los tres encuadres del 911 en una sola imagen, repetida con cada luz por separado (principal, contra y faros). `shape.webp` es la silueta del coche, para que la hora quede detrás. La mezcla se hace en vivo.
 - `assets/pin-shadow.webp`, `pad-shadow.webp`, `stains.webp`: sombras de contacto de los objetos del escritorio, calculadas aparte.
 - `assets/sketch.webp`, `strip.webp`: la hoja del cuaderno y la tira de fotos del 911.
 - `assets/desk/`: el plano (trazado desde el mismo modelo del garage), la hoja de Skell, las dos etiquetas y la foto de la pared de bloques. La letra a mano es Nanum Pen Script (OFL).
-- `assets/fonts/`: Archivo y Martian Mono (licencia OFL) con el ancho ya fijado. Safari ignora el ancho de una fuente variable en un canvas, y así las hojas salen iguales en todos los navegadores. La carta usa Mrs Saint Delafield y IM Fell DW Pica (OFL las dos).
-- `assets/kit.js`: piezas comunes (rutas de cámara, suelo espejo, texturas de texto, carga de modelos).
+- `assets/fonts/`: Archivo y Martian Mono (licencia OFL) con el ancho ya fijado. Safari ignora el ancho de una fuente variable en un canvas, y así las hojas salen iguales en todos los navegadores. La carta usa Mrs Saint Delafield e IM Fell DW Pica, y la lista de enlaces, Michroma (OFL las tres).
+- `assets/kit.js`: piezas comunes (rutas de cámara, suelo espejo, texturas de texto, carga de modelos) y la cola de trabajo pesado: `share` pide turno y `spend` reparte unos megas por cuadro.
+- `assets/mesh-worker.js`: descomprime los modelos fuera del hilo principal. Hay uno solo para todos.
 - `assets/vendor/`: three.js r170, meshopt y Lenis. Si una sala usa una clase nueva de three.js hay que regenerarlo:
 
 ```sh
@@ -59,7 +59,8 @@ Si el bot no responde, las rutas contestan `success: false`, la página deja de 
 | `ACTIVITY_BOT_URL` | Dirección del bot, si cambia de hosting |
 | `ACTIVITY_BOT_TOKEN` | La misma clave que `API_TOKEN` en el bot |
 | `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Imágenes de los juegos. Sin ellas se usa Steam |
-| `YOUTUBE_API_KEY` | Reproductor |
+| `YOUTUBE_API_KEY` | Reproductor. Sin ella se lee la página de resultados de YouTube |
+| `YOUTUBE_SCRAPE_FALLBACK` | Con `off` no se lee esa página |
 
 Al publicar cambios en los módulos, sube `?v=` en los imports, en `index.html` y en `sw.js`, y también `VERSION` en `sw.js`.
 
@@ -76,7 +77,8 @@ Al publicar cambios en los módulos, sube `?v=` en los imports, en `index.html` 
 Todos están reducidos y comprimidos con meshopt y WebP. Al Porsche se le quitó la decoración. No permite uso comercial, y todo lo que sale de él (el coche modificado, el volante de la galería, los renders de `triptych/`, el plano y la tira de fotos) mantiene la misma licencia. Los créditos visibles están en cada sala y en la última pantalla.
 
 ## Rendimiento y accesibilidad
-- Cada sala y cada modelo se descargan cuando la anterior está en pantalla, y sus shaders se compilan antes de verse.
+- Cada sala y cada modelo se descargan cuando la anterior está en pantalla. `prepare` (en `stage.js`) sube sus texturas por partes, compila sus shaders y dibuja cada pieza una vez fuera de la vista, para que nada de eso pase a medio scroll.
+- Hay un solo `requestAnimationFrame` para el scroll y el 3D. No queda ningún `setInterval`: el reloj, la letra y la música se citan solo para el momento en que algo cambia, y se paran con la pestaña oculta.
 - La resolución se limita por número de píxeles y baja sola si el equipo pierde cuadros de forma sostenida.
 - Con movimiento reducido no hay intro animada, túnel en marcha, vuelo de bloques ni entrada al monitor: esos pasos son cortes.
 - Sin WebGL la página muestra los mismos textos, imágenes y enlaces en HTML.

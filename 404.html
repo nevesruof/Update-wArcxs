@@ -6,9 +6,8 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <title>404 · Take</title>
-<link rel="icon" href="/favicon.ico?v=3" sizes="any">
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/skell-32.png?v=3">
-<link rel="apple-touch-icon" href="/assets/skell-touch.png">
+<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -288,11 +287,6 @@ function paint(now) {
 }
 
 function frame(now) {
-  if (document.hidden) {
-    setTimeout(() => requestAnimationFrame(frame), 400);
-    return;
-  }
-
   const gap = shownAt && now - shownAt < 900 ? 45 : 90;
   if (now - last >= gap) {
     last = now;

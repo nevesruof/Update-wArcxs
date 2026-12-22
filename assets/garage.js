@@ -1,12 +1,10 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=20";
-import { loadPorsche, PROFILE } from "./porsche.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=21";
+import { loadPorsche, PROFILE } from "./porsche.js?v=21";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
-// the way out: concrete frames every GAP metres until the door at EXIT
 const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];
 
-// i look the tubes up analytically instead of baking them, so a reflection stays sharp at any size and slides where the body bends
 const LIGHTS = `
   uniform float uRun, uCross, uLong, uSide; uniform vec2 uStrip; uniform vec3 uRim;
   float tube(float d, float w, float b){ return smoothstep(w + b, max(w - b, 0.0), abs(d))*w/(w + b*0.75); }
@@ -23,7 +21,6 @@ const LIGHTS = `
   float roomAt(vec3 p, vec3 r, float rough){
     float up = min((${H.toFixed(2)} - p.y)/max(r.y, 0.02), 40.0), out_ = min((sign(r.x)*${SIDE.toFixed(2)} - p.x)/(abs(r.x) < 0.02 ? 0.02*sign(r.x) : r.x), 40.0);
     vec2 c = (p + r*up).xz, w = (p + r*out_).yz;
-    // a reflection thinner than a pixel would crawl, so the blur never goes under what one pixel covers
     float bc = 0.01 + rough*up*0.55 + min(length(fwidth(c)), 1.5)*0.55, bw = 0.01 + rough*out_*0.55 + min(length(fwidth(w)), 1.5)*0.55;
     float sum = r.y > 0.02 ? ceiling_(c, bc) : 0.0;
     if (abs(r.x) > 0.02) {
@@ -104,7 +101,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
         return vec4(c, mix(1.4, 0.16, pool));
       }`,
   });
-  floor.userData.eye = camera;
+  scene.userData.floor = floor;
   scene.add(floor);
 
   const glow = (k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 0.975, k * 0.94) });
@@ -134,7 +131,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     const g = new THREE.CylinderGeometry(0.09, 1.9, 9, 40, 1, true);
     g.rotateX(-Math.PI / 2); g.translate(0, 0, 4.5);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: lamp, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: lamp, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending,
       vertexShader: "varying vec3 vN, vV; varying float vL; void main(){ vL = position.z/9.0; vec4 w = modelMatrix*vec4(position, 1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }",
       fragmentShader: "uniform float uLamp; varying vec3 vN, vV; varying float vL; void main(){ float k = pow(abs(dot(normalize(vN), normalize(vV))), 2.4); gl_FragColor = vec4(vec3(0.9, 0.95, 1.0)*k*uLamp*0.055*pow(max(1.0 - vL, 0.0), 2.6), 1.0); }",
     }));
@@ -197,7 +194,6 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     outside.add(sculpture);
   }
 
-  // what the tail light leaves in the air when the car goes, seen from its own height it is the line the music opens on
   const wake = { uFrom: { value: -2.7 }, uTo: { value: -2.7 }, uThin: { value: 1 }, uWave: { value: 0 }, uHeat: { value: 0 }, uEdge: { value: 0 }, uTime: { value: 0 } };
   const trail = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1, 1, 40, 1, 260), new THREE.ShaderMaterial({
     uniforms: wake,
@@ -209,7 +205,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
         vAt = v; vX = x; vUp = normal.y;
         gl_Position = projectionMatrix*modelViewMatrix*vec4(x, position.y*uThin + wave*uWave*exp(-abs(x)*0.7), z, 1.0);
       }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true,
     fragmentShader: `
       uniform float uHeat, uEdge; varying float vAt, vX, vUp;
       void main(){
@@ -233,7 +229,6 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vRoom; uniform float uFill;\n${LIGHTS}`).replace("#include <opaque_fragment>", `${INJECT}\n#include <opaque_fragment>`);
   };
   function wire(m) { if (!patched.has(m)) { patched.add(m); m.onBeforeCompile = inject; m.envMapIntensity = 0.8; } return m; }
-  // the wing is welded to the body in the file, so i cut its triangles out by where they are
   function cutWing(shell) {
     const g = shell.geometry, index = g.index, p = g.attributes.position, v = V3(), wing = [], rest = [];
     const high = new Uint8Array(p.count);
@@ -266,13 +261,14 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     lamps.rear.forEach((m) => { m.emissive?.setRGB(1, 0.006, 0.002); m.emissiveMap = null; });
     for (let i = 0; i < 4; i++) {
       const g = groups[`wheel${i}`], c = new THREE.Box3().setFromObject(g).getCenter(V3());
-      const hub = new THREE.Group();
-      [...g.children].forEach((m) => { m.position.sub(c); if (/BLUR/.test(m.material.name)) g.userData.blur = m; hub.add(m); });
-      hub.position.copy(c); g.add(hub); g.userData.hub = hub;
+      const hub = new THREE.Group(), blur = [];
+      [...g.children].forEach((m) => { m.position.sub(c); if (/BLUR/.test(m.material.name)) blur.push(m); hub.add(m); });
+      hub.position.copy(c); g.add(hub); g.userData = { hub, blur };
     }
   }
   loadPorsche().then(async (source) => {
     build(source);
+    car.traverse((o) => { if (o.isMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
     await prepare(car, camera, scene);
     scene.add(car);
     ready = true;
@@ -319,7 +315,6 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     lamp.uSpeed.value = Math.min(1, speed / 9);
 
     const sweep = band(q, 0, 0.2);
-    // whoever gets here before the car does finds the room dark, and the light comes up with it
     awake = ready ? Math.min(1, awake + dt / 1.2) : 0;
     const lead = (p < 0 ? ease(1 + p) : 1) * ease(awake);
     const scan = mix(-3.7, 4.4, ease(sweep));
@@ -340,7 +335,6 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     lamps.front.forEach((m) => { m.emissiveIntensity = lamp.uLamp.value * m.userData.power; });
     lamps.rear.forEach((m) => { m.emissiveIntensity = lamp.uBrake.value * 1.9; });
 
-    // the door opens at the far end, the car leaves and only its light stays
     const go = 74 * Math.pow(band(q, 0.9, 0.968), 2.1), tail = go - 2.28;
     lamp.uGo.value = go;
     way.uExit.value = open_ * (1 - gone); way.uUp.value = ease(band(q, 0.82, 0.885)) * (1 - gone);
@@ -357,7 +351,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     beams.forEach((b) => { b.visible = lamp.uLamp.value > 0.01; });
     heat(strip, light.uStrip.value.y * 5); strip.position.z = light.uStrip.value.x;
     heat(cross, light.uCross.value * 4.5); heat(dashes, light.uSide.value * 4.5); long.forEach((m) => heat(m, light.uLong.value * 3.2));
-    place();
+    if (cross.visible || dashes.visible) place();
 
     apart = hump(q, 0.565, 0.665, 0.765, 0.835);
     const spread = calm ? ease(apart) : apart;
@@ -373,7 +367,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       const g = groups[`wheel${i}`];
       if (!g) continue;
       g.userData.hub.rotation.x = go ? go / 0.35 : (g.userData.hub.rotation.x + (speed * dt) / 0.35) % (Math.PI * 2);
-      if (g.userData.blur) g.userData.blur.visible = speed > 6 || go > 4;
+      g.userData.blur.forEach((m) => { m.visible = speed > 6 || go > 4; });
     }
 
     if (Math.abs(p) < 1) {
@@ -385,7 +379,10 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       once("leave", q > 0.905, "through");
     }
   }
-  const doorAt = () => at.set(0, barY, -2.2).project(camera).y * 0.5 + 0.5;
+  function doorAt() {
+    camera.updateMatrixWorld();
+    return at.set(0, barY, -2.2).project(camera).y * 0.5 + 0.5;
+  }
   function resize(w, h, dpr) {
     narrow = w / h < 0.9;
     camera.aspect = w / h; camera.updateProjectionMatrix();

@@ -1,12 +1,11 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { V3, aim, band, clamp, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=20";
-import { FLOOR_Y } from "./hall.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { V3, aim, band, clamp, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=21";
+import { FLOOR_Y } from "./hall.js?v=21";
 
-// screens of scroll: the way in, one for each record, and the way out. index.html counts with the same numbers
+// index.html repite esta cuenta para el alto de la seccion, si cambio uno cambio el otro
 const COMING = 0.6, LEAVING = 0.5, FALL = 0.7;
 const SIDE = 4.2, DEPTH = 0.07, Z = -2.6, MOST = 4;
 
-// what colour a cover throws on the wall behind it. a black one still has to throw something
 function glow(texture) {
   const out = new THREE.Color(0.8, 0.78, 0.75);
   try {
@@ -20,8 +19,6 @@ function glow(texture) {
   } catch { return out; }
 }
 
-// it happens in the same room as TAKE: the sleeve of the record stands on the water, as tall as the picture allows, and lights the wall by itself.
-// when a song ends its sleeve falls into the water and the next one was right behind
 export function createMusic({ hall, blank, calm }) {
   const { scene, camera, tile, sea } = hall;
   const post = { bloom: 0.16, k: 0.05, ca: 0.4, vig: 0.9, grain: 0.03, fade: 0 };
@@ -39,10 +36,8 @@ export function createMusic({ hall, blank, calm }) {
           vec3 n = normalize(vN), v = normalize(cameraPosition - vW), look = reflect(-v, n)*vec3(-1.0, 1.0, 1.0); float rim = pow(1.0 - max(dot(n, v), 0.0), 4.0); vec3 col;
           if (vF.z > 0.5) {
             col = texture2D(tMap, square(uTex.x)).rgb;
-            // a new song prints itself over the old one, from one corner to the other
             float edge = vUv.x*0.6 + (1.0 - vUv.y)*0.4, front = uSwap*1.3 - 0.15;
             if (uSwap > 0.0) col = mix(col, texture2D(tNext, square(uTex.y)).rgb, smoothstep(front + 0.02, front - 0.02, edge)) + vec3(1.0, 0.95, 0.88)*exp(-pow((edge - front)*26.0, 2.0))*0.5*step(uSwap, 0.999);
-            // printed board with varnish: fibres you only notice up close, and a tall lamp that slides over it
             float fine = clamp(length(fwidth(vUv))*420.0, 0.0, 1.0), tooth = mix(vnoise(vUv*vec2(620.0, 540.0)), 0.5, fine);
             col *= 0.965 + 0.07*tooth;
             float lamp = vUv.x + (vUv.y - 0.5)*0.22 + 0.012*(vnoise(vUv*9.0) - 0.5) - uSweep, band_ = exp(-pow(lamp/0.055, 2.0)) + 0.35*exp(-pow((lamp - 0.13)/0.02, 2.0));
@@ -63,7 +58,6 @@ export function createMusic({ hall, blank, calm }) {
           float c = cos(uSpin), s = sin(uSpin); vec2 own = mat2(c, s, -s, c)*vAt;
           if (r < 0.335) col = texture2D(tMap, own/0.67 + 0.5).rgb*0.85*smoothstep(0.02, 0.024, r);
           else {
-            // grooves comb the light: it only comes back along two fans, and they stay put while the record turns
             vec2 dir = vAt/max(r, 0.001), across = vec2(-dir.y, dir.x); vec3 h = normalize(normalize(vec3(-0.5, 1.4, 1.2)) + v);
             float comb = pow(max(1.0 - pow(dot(vec3(across, 0.0), h), 2.0), 0.0), 60.0), song = smoothstep(0.012, 0.0, abs(fract(r*7.3) - 0.5)*0.137);
             float cut = mix(0.75 + 0.25*sin(r*900.0 + 0.5*sin(own.x*7.0)), 0.8, clamp(px*300.0, 0.0, 1.0));
@@ -121,14 +115,12 @@ export function createMusic({ hall, blank, calm }) {
       s.u.uLit.value = k === 0 ? 1 : mix(0.32, 1, ease(falling));
     });
 
-    // the wall takes the colour of the cover, and the water repeats both
     tile.uTint.value.set(tint.r, tint.g, tint.b, 1);
     const hit = band(falling, 0.93, 1), run = falling > 0.93 ? hit * 0.8 : f < 0.35 && now > 0 ? 0.8 + f * 9 : -99;
     if (!calm) sea.uWaves.value[0].set(narrow ? 0 : 1.42, Z + SIDE * 0.5, run, run > 0 ? 0.3 * Math.exp(-Math.max(run, 0) * 0.5) : 0);
     if (Math.abs(heard.at - x) < 0.3 && now === Math.floor(heard.at) && falling > 0.9 && heard.f <= 0.9) cue("release");
     heard.at = x; heard.f = falling;
 
-    // close enough to see only ink, then back until the whole cover fits from edge to edge, and at the end close again to land on the desk
     const mid = sleeves[0].group.position.x, tan = (fov) => Math.tan(THREE.MathUtils.degToRad(fov / 2)), fov = narrow ? 50 : 36, cam = camera.aspect;
     const full = narrow ? (SIDE * 1.0) / (2 * tan(fov) * cam) : (SIDE * 1.23) / (2 * tan(fov)), near_ = Math.min(SIDE / (2 * tan(fov) * cam), SIDE / (2 * tan(fov))) * 0.8, last = Math.min(SIDE / (2 * tan(38) * cam), SIDE / (2 * tan(38))) * 0.98;
     const back = ease2(band(x, -COMING, 0.16)), breath = now || f > 0.16 ? band(f, now ? 0 : 0.16, FALL) : 0, end = ease2(band(x, n - 0.28, n + LEAVING * 0.96));
@@ -138,7 +130,7 @@ export function createMusic({ hall, blank, calm }) {
     eye.set(mix(mix(mid - pan, 0, back), mid, end), centre + (1 - back) * 0.5 - low * back * (1 - end) + (calm ? 0 : Math.sin(t * 0.35) * 0.015), Z + reach);
     aim(camera, { pos: eye, look: V3(eye.x, eye.y, Z), fov: mix(fov, 38, end) }, pointer, 0.14 * back * (1 - end));
     camera.updateMatrixWorld();
-    hall.updateEnv(eye.set(mid, 0, Z + 1.5), false);
+    hall.updateEnv(eye.set(mid, 0, Z + 1.5));
     Object.assign(post, { bloom: mix(0.1, 0.18, back) * (1 - 0.5 * end), k: 0.05 * back * (1 - end), ca: 0.4 * back * (1 - end), vig: 0.9 * back * (1 - end) });
   }
   return {
