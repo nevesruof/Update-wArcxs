@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=22";
-import { Path, V3, aim, band, canvasTexture, clamp, cue, ease, ease2, mix, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=22";
-import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=22";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=22";
+import * as THREE from "./vendor/three-r170.js?v=23";
+import { Path, V3, aim, band, canvasTexture, clamp, cue, ease, ease2, mix, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=23";
+import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=23";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=23";
 
 const WORLDS = [{ ink: [0.95, 0.93, 1.0], word: 0.62 }, { ink: [1.0, 0.93, 0.78], word: 0.66 }];
 const ACT = [[-1, -0.24], [0.34, 0.52], [0.79, 0.925]], HIT = ACT[2][0] + 0.004;
