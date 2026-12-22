@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=18">
-<link rel="modulepreload" href="/assets/kit.js?v=18">
-<link rel="modulepreload" href="/assets/hall.js?v=18">
-<link rel="modulepreload" href="/assets/cut.js?v=18">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=18">
+<link rel="modulepreload" href="/assets/stage.js?v=19">
+<link rel="modulepreload" href="/assets/kit.js?v=19">
+<link rel="modulepreload" href="/assets/hall.js?v=19">
+<link rel="modulepreload" href="/assets/cut.js?v=19">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=19">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&family=Michroma&display=swap" rel="stylesheet">
@@ -83,13 +83,23 @@ html:not(.entered) .bar, html:not(.entered) .rooms { opacity: 0; }
 .sound i:nth-child(3) { animation-delay: -0.7s !important; }
 @keyframes eq { from { transform: scaleY(0.25); } to { transform: scaleY(1); } }
 
-.menu { position: fixed; inset: 0; z-index: 15; background: #000; color: #f0efec; display: grid; align-content: end; padding: 90px var(--edge) var(--base); gap: 34px; opacity: 0; transition: opacity 0.35s; overflow: auto; }
-html.menu-open .menu { opacity: 1; }
-html.menu-open .bar { color: #f0efec; }
-.menu-main { list-style: none; columns: 2; column-gap: 4vw; }
-.menu-main a { font-weight: 700; font-stretch: 62%; font-size: clamp(52px, 11.5vw, 168px); line-height: 0.88; letter-spacing: -0.01em; display: block; transition: color 0.2s; }
-.menu-main a:hover, .menu-main a:focus-visible { color: var(--hot); }
-.menu-links { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 24px; font-size: 12px; opacity: 0.7; }
+/* the room you are in does not go away: it steps back to one side, still alive, and leaves half the page empty for seven names */
+html { --small: 0.54; }
+canvas#stage { transform-origin: 100% 50%; outline: 2px solid transparent; transition: transform 0.95s cubic-bezier(0.72, 0, 0.12, 1), outline-color 0.5s; }
+html.menu-open canvas#stage { transform: translate(calc(var(--edge) * -1), calc((100dvh - 100lvh) / 2)) scale(var(--small)); outline-color: rgba(240, 239, 236, 0.26); }
+main { transition: opacity 0.5s 0.45s; }
+html.menu-open main { opacity: 0; transition: opacity 0.25s; }
+html.menu-open .rooms { opacity: 0; transition: opacity 0.25s; }
+.menu { position: fixed; inset: 0; z-index: 15; color: #f0efec; touch-action: none; overscroll-behavior: contain; }
+html.stage-off .menu { background: #000; }
+html.menu-open .bar { color: #f0efec; mix-blend-mode: normal; }
+.menu-main { list-style: none; position: absolute; left: var(--edge); top: 50%; height: calc(var(--small) * 100lvh); transform: translateY(-50%); display: flex; flex-direction: column; justify-content: space-between; margin-left: -0.02em; }
+.menu-main li { overflow: hidden; padding-right: 0.3em; font-size: clamp(30px, 6.7vh, 88px); line-height: 1.06; margin-block: -0.12em -0.1em; }
+.menu-main a { display: block; font-weight: 700; font-stretch: 62%; letter-spacing: -0.005em; opacity: 0.4; transform: translateY(112%); transition: transform 0.4s cubic-bezier(0.6, 0, 0.8, 0.3), opacity 0.35s; }
+html.menu-open .menu-main a { transform: none; transition: transform 0.85s cubic-bezier(0.16, 0.84, 0.2, 1) calc(0.22s + var(--i) * 0.045s), opacity 0.35s; }
+.menu-main a[aria-current] { opacity: 1; }
+.menu-main:has(a:hover) a, .menu-main:has(a:focus-visible) a { opacity: 0.4; }
+.menu-main a:hover, .menu-main a:focus-visible, .menu-main a.going { opacity: 1 !important; }
 
 .rooms { position: fixed; z-index: 10; right: calc(var(--edge) * 0.5); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; }
 .rooms a { display: flex; justify-content: flex-end; align-items: center; gap: 8px; height: 16px; font-size: 10px; }
@@ -225,8 +235,8 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   .object-cap h2 { font-size: 16px; }
   .skell-cap h2 { font-size: 34px; }
   .lede { font-size: 15px; }
-  .menu-main { columns: 1; }
-  .menu-main a { font-size: clamp(48px, 10.6vh, 92px); }
+  html { --small: 0.46; }
+  .menu-main li { font-size: clamp(29px, 4.6vh, 44px); }
   .dive-base { flex-direction: column; gap: 6px; }
   .lyric-big { top: 16%; }
 }
@@ -270,12 +280,11 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   </div>
 </header>
 
-<nav class="menu" id="menu" hidden data-ui>
+<nav class="menu" id="menu" aria-label="Rooms" hidden data-ui>
   <ol class="menu-main" id="menuMain"></ol>
-  <ul class="menu-links mono" id="menuLinks"></ul>
 </nav>
 
-<nav class="rooms mono" id="rooms" aria-label="Rooms" data-ui></nav>
+<nav class="rooms mono" id="rooms" aria-label="Sections" data-ui></nav>
 
 <main id="flow">
   <section class="kv" id="top" data-scene="kv" data-h="2.6">
@@ -361,7 +370,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     </div>
   </section>
 
-  <section class="dive" id="contact" data-scene="links" data-h="3.8">
+  <section class="dive" id="contact" data-scene="links" data-h="8">
     <div class="pin">
       <nav class="dive-links" id="diveLinks" aria-label="Links" data-ui></nav>
       <footer class="dive-base mono" data-ui>
@@ -784,7 +793,8 @@ const sfx = (() => {
     },
   };
   function play(name, opts = {}) {
-    if (!sounds[name] || !level() || document.hidden) return;
+    // the rooms that show up in the menu are only pictures of themselves, so they keep quiet
+    if (!sounds[name] || !level() || document.hidden || (html.classList.contains("menu-open") && !opts.menu)) return;
     const c = ensure();
     if (!c) return;
     if (c.state !== "running") { if (resuming) resuming.then(() => c.state === "running" && play(name, opts)); return; }
@@ -1403,7 +1413,8 @@ let deskSig = "";
 function paintDesk() {
   const user = live.user;
   const data = {
-    avatar: live.avatar ? via(live.avatar) : "",
+    login: profile.name,
+    avatar: live.avatar ? via(live.avatar.replace("size=160", "size=512")) : "",
     decor: live.decor === "preview" ? "preview/deco.png" : live.decor ? via(`https://cdn.discordapp.com/avatar-decoration-presets/${live.decor}.png?size=240&passthrough=false`) : "",
     name: user.display_name || user.global_name || profile.name,
     handle: user.username ? `@${user.username}` : profile.links[0].handle,
@@ -1576,7 +1587,7 @@ function setVh(force) {
 }
 function sizeOf(section) {
   const h = section.dataset.h;
-  if (h === "games") return 2.2 + 1.1 * games.items.length;
+  if (h === "games") return 2.7 + 1.1 * Math.max(1, games.items.length);
   if (h === "listening") return 1.4 + 0.9 * Math.max(1, plays.items.length);
   return Number(h) || 1;
 }
@@ -1584,6 +1595,8 @@ function sizeSections() {
   document.querySelectorAll("[data-scene]").forEach((section) => {
     section.style.height = `${Math.round(sizeOf(section) * flow.vh)}px`;
   });
+  const whole = sizeOf($("playing"));
+  captionRange.games = [1.55 / whole, 1 - 1.15 / whole];
   flow.dirty = true;
 }
 function measure() {
@@ -1597,12 +1610,12 @@ function showSection(id, on) {
   sizeSections();
 }
 const captionRange = {
-  kv: [0, 0.34], skell: [0.12, 0.7], games: [0.1, 0.84], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.03, 0.88], desk: [0, 1], links: [0.9, 1.1]
+  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.03, 0.88], desk: [0, 1], links: [0.9, 1.1]
 };
 const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", garage: "garage", listening: "music", desk: "desk", links: "links" };
 const focusOf = {
   games: (p) => {
-    const next = Math.max(0, Math.min(games.items.length - 1, Math.floor(((p - 0.12) / 0.74) * games.items.length)));
+    const n = games.items.length, next = Math.max(0, Math.min(n - 1, Math.floor((p * (2.7 + 1.1 * n) - 1.7) / 1.1)));
     if (next === games.focus) return;
     games.focus = next;
     paintGame();
@@ -1694,29 +1707,85 @@ function setupFlow() {
   loopFlow();
 }
 
+// where to stand in each room the first time it is seen, instead of the doorway the scroll goes through
+const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: 0.1, desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 1 };
+const placeOf = (name) => (typeof standAt[name] === "function" ? standAt[name]() : standAt[name] || 0);
+const menu = { wait: 0 };
+function jump(name) {
+  const at = flow.list.find((item) => item.name === name);
+  if (!at) return;
+  const y = at.top + (at === flow.list[flow.list.length - 1] ? at.h - flow.vh : at.h) * placeOf(name);
+  if (flow.lenis) flow.lenis.scrollTo(y, { immediate: true, force: true });
+  else window.scrollTo({ top: y, behavior: "instant" });
+  flow.sy = y;
+  tickFlow();
+}
+function openMenu() {
+  $("menu").hidden = false;
+  $("flow").inert = $("rooms").inert = true;
+  flow.lenis?.stop();
+  document.querySelectorAll("#menuMain a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.room === flow.name));
+  sfx.play("open", { menu: true });
+  $("menu").offsetWidth;
+  html.classList.add("menu-open");
+  $("menuBtn").setAttribute("aria-expanded", "true");
+  $("menuBtn").textContent = "close";
+}
 function closeMenu() {
+  if (!html.classList.contains("menu-open")) return;
+  clearTimeout(menu.wait);
+  stageCall("peek", null);
+  sfx.play("close", { menu: true });
   html.classList.remove("menu-open");
+  if ($("menu").contains(document.activeElement)) $("menuBtn").focus({ preventScroll: true });
+  $("flow").inert = $("rooms").inert = false;
+  flow.lenis?.start();
   $("menuBtn").setAttribute("aria-expanded", "false");
   $("menuBtn").textContent = "menu";
   setTimeout(() => {
     if (!html.classList.contains("menu-open")) $("menu").hidden = true;
-  }, 400);
+  }, 700);
+}
+// the small picture turns into the room first, then the page goes there behind it, and only then it opens up
+async function enterRoom(link) {
+  const name = link.dataset.room;
+  if (link.hasAttribute("aria-current")) return closeMenu();
+  link.classList.add("going");
+  if (window.takeStage) await Promise.race([window.takeStage.peek(name, placeOf(name)), new Promise((done) => setTimeout(done, 4000))]);
+  link.classList.remove("going");
+  if (!html.classList.contains("menu-open")) return;
+  jump(name);
+  closeMenu();
 }
 function paintRooms() {
   const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden && (el.id !== "playing" || games.items.length));
-  const list = (tag) => nodes.map((el) => `${tag ? "<li>" : ""}<a href="#${el.id}" data-room="${el.dataset.scene}"><span>${roomNames[el.dataset.scene]}</span></a>${tag ? "</li>" : ""}`).join("");
-  $("menuMain").innerHTML = list(true);
-  $("rooms").innerHTML = list(false);
+  const link = (el, inside) => `<a href="#${el.id}" data-room="${el.dataset.scene}">${inside}</a>`;
+  // the logo already takes you to the top, so the first room does not need a line here
+  $("menuMain").innerHTML = nodes.slice(1).map((el, i) => `<li style="--i:${i}">${link(el, roomNames[el.dataset.scene])}</li>`).join("");
+  $("rooms").innerHTML = nodes.map((el) => link(el, `<span>${roomNames[el.dataset.scene]}</span>`)).join("");
 }
 function setupMenu() {
   paintRooms();
-  $("menuLinks").innerHTML = profile.links.map((link) => `<li><a href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)} ↗</a></li>`).join("");
-  $("menuBtn").addEventListener("click", () => {
-    if (html.classList.contains("menu-open")) return closeMenu();
-    $("menu").hidden = false;
-    requestAnimationFrame(() => html.classList.add("menu-open"));
-    $("menuBtn").setAttribute("aria-expanded", "true");
-    $("menuBtn").textContent = "close";
+  $("menuBtn").addEventListener("click", () => (html.classList.contains("menu-open") ? closeMenu() : openMenu()));
+  const list = $("menuMain");
+  const show = (link) => {
+    const name = link && !link.hasAttribute("aria-current") ? link.dataset.room : null;
+    if (link) sfx.play("tick", { menu: true });
+    clearTimeout(menu.wait);
+    menu.wait = setTimeout(() => stageCall("peek", name, placeOf(name)), link ? 90 : 260);
+  };
+  list.addEventListener("pointerover", (event) => event.pointerType === "mouse" && event.target.closest("a") && show(event.target.closest("a")));
+  list.addEventListener("pointerleave", (event) => event.pointerType === "mouse" && html.classList.contains("menu-open") && show(null));
+  list.addEventListener("focusin", (event) => event.target.matches(":focus-visible") && show(event.target));
+  $("menu").addEventListener("click", (event) => {
+    // the names breathe, and a thumb that lands between two of them still means the nearest one
+    const near = (a) => { const box = a.getBoundingClientRect(); return event.clientX > box.right + 24 ? 99 : Math.abs(event.clientY - (box.top + box.bottom) / 2); };
+    const link = event.target.closest("a") || (event.detail ? [...list.querySelectorAll("a")].find((a) => near(a) < 32) : null);
+    if (!link) return closeMenu();
+    event.preventDefault();
+    event.stopPropagation();
+    clearTimeout(menu.wait);
+    enterRoom(link);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && html.classList.contains("menu-open")) closeMenu();
@@ -1846,7 +1915,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=18"></script>
+<script type="module" src="/assets/stage.js?v=19"></script>
 <script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>

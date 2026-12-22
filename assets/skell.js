@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { Path, V3, aim, asset, band, canvasTexture, clamp, cue, ease, ease2, loadBytes, mix, screenMaterial, shape } from "./kit.js?v=18";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { Path, V3, aim, asset, band, canvasTexture, clamp, cue, ease, ease2, loadBytes, mix, screenMaterial, shape, wallPicture } from "./kit.js?v=19";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=19";
 
 // skell happens in the same room as TAKE: the wall turns over and each capture becomes the place, with the emblem standing in it.
 // what the emblem is made of comes from the captures too, dark chrome in the first world and glass in the second
@@ -50,12 +50,8 @@ export function createSkell({ renderer, calm, hall, blank }) {
   const { scene, camera, tile, sea, PICTURE } = hall;
   const post = { bloom: 0.16, k: 0.06, ca: 0.4, vig: 0.85, grain: 0.03, fade: 0 };
   const names = { wide: canvasTexture(1536, 440, (g, c) => drawName(g, c, true), THREE.NoColorSpace), tall: canvasTexture(1024, 690, (g, c) => drawName(g, c, false), THREE.NoColorSpace) };
-  const loader = new THREE.TextureLoader();
   let ready = false;
-  const load = (file, space) => loader.loadAsync(asset(`skell/${file}`)).then((t) => {
-    t.colorSpace = space; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8;
-    return t;
-  }).catch(() => blank);
+  const load = async (file, space) => (await wallPicture(file, space)) || blank;
   const pictures = WORLDS.map(() => ({ map: blank, deep: blank }));
   Promise.all(WORLDS.map(async (_, i) => { const [map, deep] = await Promise.all([load(`world-${i + 1}.webp`, THREE.SRGBColorSpace), load(`depth-${i + 1}.webp`, THREE.NoColorSpace)]); pictures[i] = { map, deep }; })).then(async () => {
     for (const p of pictures) for (const t of [p.map, p.deep]) { if (t !== blank) renderer.initTexture(t); await new Promise(requestAnimationFrame); }
@@ -102,6 +98,7 @@ export function createSkell({ renderer, calm, hall, blank }) {
   const photo = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), screenMaterial({ rim: 0, blank }));
   photo.material.depthTest = false; photo.renderOrder = 5; photo.visible = false;
   scene.add(photo);
+  hall.guests.push(emblem, photo);
   const setCaptures = (list) => { captures = list; paint(); };
 
   let path = null, narrow = false;

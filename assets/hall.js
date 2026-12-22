@@ -1,8 +1,8 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { cutPath } from "./cut.js?v=18";
-import { Path, V3, aim, band, clamp, ease, ease2, easeOut, lightCard, mirrorFloor, mix, cue } from "./kit.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { cutPath } from "./cut.js?v=19";
+import { Path, V3, aim, band, clamp, ease, ease2, easeOut, lightCard, mirrorFloor, mix, cue } from "./kit.js?v=19";
 
-export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15;
+export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 // a world hangs on the wall at this size, from the water up
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
 
@@ -64,7 +64,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     uniform vec4 uWaves[4]; uniform float uMask;
     vec2 swell(float s, vec4 w){ float u = w.z - s; if (u <= 0.0) return vec2(0.0); float e = w.w*exp(-u*0.4)*smoothstep(0.0, 0.7, u); return vec2(sin(u*1.75), cos(u*1.75))*e; }`;
 
-  const SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT, TH = ROWH / 2, ARC = 38, RISE = 31;
+  const TH = ROWH / 2, ARC = 38, RISE = 31;
   // each face of a tile holds a picture of the wall: the light of TAKE or one of the worlds of skell. turning them over changes the room
   const tile = {
     ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 },
@@ -307,6 +307,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     sea.uMask.value = waiting || (intro.on && since < 3.2) ? 1 : 0;
     tile.uLine.value = waiting ? band(t, 0, 1.2) : 1 - band(since, HIT, HIT + 0.35);
     tile.uTurn.value.set(0, GATE.z, -99); tile.uKind.value.set(0, 0); tile.uShade.value = 1; tile.uPar.value.set(0, 0);
+    clear();
     screenWall.visible = false; tiles.visible = floor.visible = cards.visible = true;
     Object.assign(post, { fade: 0, k: mix(0.02, 0.1, walk), bloom: 0.16, ca: 0.6, vig: 1 });
     if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2), false);
@@ -320,7 +321,11 @@ export function createHall({ renderer, lite, calm, blank }) {
     covers.list = list;
     covers.release = release;
   }
+  // skell hangs its things in this same scene. whoever draws next has to find the room empty, even after a jump
+  const guests = [];
+  const clear = () => guests.forEach((g) => { g.visible = false; });
   function updateCovers(p, t, pointer) {
+    clear();
     word.forEach((g) => { g.visible = false; }); tiles.visible = floor.visible = false; screenWall.visible = true;
     const list = covers.list, count = Math.max(1, list.length);
     const at = clamp(p * 1.18 - 0.05) * (count - 1 + 0.001), i0 = Math.floor(at), i1 = Math.min(list.length - 1, i0 + 1);
@@ -359,7 +364,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     floor.userData.resize(w, h, dpr);
   }
   return {
-    scene, camera, post, pulse, sea, tile, cards, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateCovers, updateEnv, setCovers, resize,
+    scene, camera, guests, post, pulse, sea, tile, cards, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateCovers, updateEnv, setCovers, resize,
     get narrow() { return narrow; },
     get igniting() { return intro.on; },
     get cover() { return covers.list.at(-1)?.texture || null; },
