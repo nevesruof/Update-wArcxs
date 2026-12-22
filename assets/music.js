@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=21";
-import { V3, aim, band, clamp, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=21";
-import { FLOOR_Y } from "./hall.js?v=21";
+import * as THREE from "./vendor/three-r170.js?v=22";
+import { V3, aim, band, clamp, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=22";
+import { FLOOR_Y } from "./hall.js?v=22";
 
 // index.html repite esta cuenta para el alto de la seccion, si cambio uno cambio el otro
 const COMING = 0.6, LEAVING = 0.5, FALL = 0.7;

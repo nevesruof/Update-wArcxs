@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=21";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=21";
+import * as THREE from "./vendor/three-r170.js?v=22";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=22";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -123,7 +123,7 @@ const decoder = (() => {
   const tasks = new Map();
   const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
   function open() {
-    worker = new Worker(new URL("./mesh-worker.js?v=21", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=22", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const { resolve, args } = tasks.get(id);
       tasks.delete(id);
@@ -305,6 +305,9 @@ export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
   camera.lookAt(view.look);
 }
 export const cue = (name, options) => window.takeSound && window.takeSound.play(name, options);
+
+// las portadas llevan el titulo arriba, asi que lo que sobra de alto lo corto casi todo de abajo
+export const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5 + vec2(0.0, min(0.5 - 0.5*s.y, 0.033)); }";
 
 export function screenMaterial({ aspect = 16 / 9, rim = 0.4, blank }) {
   return new THREE.ShaderMaterial({
