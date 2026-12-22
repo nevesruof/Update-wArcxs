@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=15";
-import { band, clock, FONT, cue } from "./kit.js?v=15";
-import { createHall } from "./hall.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=16";
+import { band, clock, FONT, cue } from "./kit.js?v=16";
+import { createHall } from "./hall.js?v=16";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -198,11 +198,11 @@ const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const makers = {
-  skell: () => import("./skell.js?v=15").then((m) => m.createSkell(shared)),
-  games: () => import("./games.js?v=15").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=15").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=15").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=15").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=16").then((m) => m.createSkell(shared)),
+  games: () => import("./games.js?v=16").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=16").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=16").then((m) => m.createGarage(shared)),
+  desk: () => import("./desk.js?v=16").then((m) => m.createDesk(shared)),
 };
 const jobs = new Map();
 function room(name) {

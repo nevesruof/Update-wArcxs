@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=16";
 
 const START = 0.12, SPAN = 0.74, TURN = 0.862;
 const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }";
@@ -196,6 +196,11 @@ export function createGames({ lite, calm, blank }) {
       { p: 0.075, pos: V3(narrow ? -1.2 : -2.5, y - 0.35, d + (narrow ? 2.4 : 1.7)), look: V3(0.3, y - 0.3, -1), fov: narrow ? 48 : 42 },
     ];
     const n = screens.length;
+    if (!n) {
+      const back = narrow ? 3.4 : 2.6;
+      path = new Path([keys[0], keys[1], { p: 0.32, pos: V3(0, y - 0.2, d + back), look: V3(0, y - 0.2, 0), fov: 42 }, { p: 0.9, pos: V3(0, y, d + back + 0.5), look: V3(0, y, 0), fov: 42 }, { p: 1, pos: V3(0, y, d + back - 1), look: V3(0, y, 0), fov: 42 }]);
+      return;
+    }
     screens.forEach((s, i) => {
       const side = sideOf(i), z = -step * (i + 1) - 1.5, x = side * (narrow ? 0.55 : 1.75);
       s.group.position.set(x, y, z);
@@ -210,7 +215,7 @@ export function createGames({ lite, calm, blank }) {
       s.paint.position.z = z + 0.7 + long / 2;
       s.paint.position.x = narrow ? mix(look.x, eye, (0.7 + long / 2) / away) : eye * 0.3;
     });
-    const last = screens.at(-1)?.group.position || V3(0, y, -step);
+    const last = screens.at(-1).group.position;
     keys.push({ p: 0.9, pos: V3(0, y, last.z + away - 0.4), look: V3(0, y, last.z), fov: 42 });
     keys.push({ p: 1, pos: V3(0, y, last.z + away - 2.6), look: V3(0, y, last.z), fov: 42 });
     path = new Path(keys);
@@ -230,22 +235,30 @@ export function createGames({ lite, calm, blank }) {
     arrange();
   }
 
+  function shut(s, k) {
+    s.u.uLine.value = ease(band(k, 0.8, 1));
+    s.group.scale.set(1, 1 + 9 * ease(band(k, 0.6, 1)), 1);
+    s.u.uSize.value.z = mix(0.34, 0.03, band(k, 0.3, 0.9));
+  }
+
   const at = V3();
   let passed = 0;
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
     const q = Math.max(0, p), n = screens.length;
     aim(camera, path.at(q), pointer, 0.32 * band(q, 0.03, 0.12) * (1 - band(q, 0.84, 0.9)));
+    const turn = ease2(band(q, TURN, 0.902));
     if (door) {
-      const u = door.u;
-      u.uBend.value = ease(band(q, 0.006, 0.05));
+      // with no games to show, the capture is also the door out
+      const u = door.u, k = n ? 0 : turn;
+      shut(door, k);
+      u.uBend.value = ease(band(q, 0.006, 0.05)) * (1 - k);
       u.uGlass.value = band(q, 0.01, 0.05);
       u.uGain.value = 1.02;
-      door.light.u.uPower.value = 0.5 * ease(band(q, 0.012, 0.05));
-      door.group.rotation.y = 0.3 * ease(band(q, 0.03, 0.12));
-      door.group.visible = q < START + (SPAN / Math.max(1, n)) * 0.9;
+      door.light.u.uPower.value = 0.5 * ease(band(q, 0.012, 0.05)) * (1 - band(k, 0, 0.5));
+      door.group.rotation.y = n ? 0.3 * ease(band(q, 0.03, 0.12)) : (calm ? 0 : pointer.x * 0.12 * band(q, 0.05, 0.2) * (1 - k)) + k * Math.PI * 0.5;
+      door.group.visible = !n || q < START + (SPAN / n) * 0.9;
     }
-    const turn = ease2(band(q, TURN, 0.902));
     let reached = 0;
     lane.uGlow.value.forEach((g, i) => { const s = screens[i]; g.set(s ? s.group.position.z : 0, 0, 0, 0); });
     screens.forEach((s, i) => {
@@ -257,11 +270,9 @@ export function createGames({ lite, calm, blank }) {
       s.u.uGain.value = wake * mix(0.75, 1, near);
       s.u.uGlass.value = 0.35 + 0.65 * wake;
       s.u.uBend.value = mix(0.35, 1, wake) * (1 - last);
-      s.u.uLine.value = ease(band(last, 0.8, 1));
+      shut(s, last);
       s.light.u.uPower.value = 0.46 * wake * wake * (1 - (i === n - 1 ? band(last, 0, 0.5) : ease(band(q, 0.8, TURN))));
       s.group.rotation.y = s.home + (calm ? 0 : pointer.x * 0.05) + last * Math.PI * 0.5;
-      s.group.scale.set(1, 1 + 9 * ease(band(last, 0.6, 1)), 1);
-      s.u.uSize.value.z = mix(0.34, 0.03, band(last, 0.3, 0.9));
       s.paint.material.uniforms.uLit.value = wake * (1 - last);
       s.group.visible = s.paint.visible = camera.position.z > s.group.position.z - 7 && camera.position.z < s.group.position.z + 34;
     });
@@ -270,7 +281,7 @@ export function createGames({ lite, calm, blank }) {
     post.k = 0.07 * open; post.ca = 0.5 * open; post.vig = open; post.bloom = mix(0.12, 0.3, open);
   }
   function doorAt() {
-    const s = screens.at(-1);
+    const s = screens.at(-1) || door;
     if (!s) return 0.5;
     return at.copy(s.group.position).project(camera).x * 0.5 + 0.5;
   }
