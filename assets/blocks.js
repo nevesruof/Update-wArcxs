@@ -1,13 +1,11 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { asset, loadBytes } from "./kit.js?v=20";
-import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { asset, loadBytes } from "./kit.js?v=21";
+import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=21";
 
-// four blocks where the wall has one tile, any bigger and the emblem stops being readable
 export const BLOCK = { w: TW / 2, h: ROWH / 4 };
 const ROWS = Math.round(FRAME.h / BLOCK.h), MOST = 104;
 export const MIDDLE = FLOOR_Y + FRAME.h / 2;
 
-// the emblem of skell comes as half a relief, places, heights, normals and triangles in a row, and its other half is the mirror
 function relief(buf) {
   const REACH = 0.6, head = new DataView(buf), nv = head.getUint32(0, true), nt = head.getUint32(4, true), top = head.getFloat32(8, true);
   const xy = new Int16Array(buf, 12, nv * 2), zz = new Uint16Array(buf, 12 + nv * 4, nv), nn = new Int16Array(buf, 12 + nv * 6, nv * 3), idx = new Uint16Array(buf, 12 + nv * 12, nt * 3);
@@ -26,7 +24,6 @@ function relief(buf) {
 }
 let emblem = null, print = null;
 export const loadEmblem = () => (emblem ||= loadBytes(asset(document.querySelector('meta[name="take-skell"]')?.content || "skell.bin")).then(relief));
-// what a wall feels when that emblem is pressed into it: which way each point leans and how far it comes out
 const pressEmblem = (renderer) => (print ||= loadEmblem().then((g) => {
   const target = new THREE.WebGLRenderTarget(128, 128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: true });
   const material = new THREE.ShaderMaterial({ vertexShader: `varying vec4 vOut; void main(){ vOut = vec4(normal.xy, position.z/${g.userData.top.toFixed(5)}, 1.0); gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }`, fragmentShader: "varying vec4 vOut; void main(){ gl_FragColor = vOut; }" });
@@ -40,7 +37,6 @@ const pressEmblem = (renderer) => (print ||= loadEmblem().then((g) => {
 const HEIGHT = `
   uniform sampler2D tPrint; uniform vec3 uBox; uniform float uRise;
   float roll(vec2 c){ uvec2 q = uvec2(ivec2(floor(c)) + 512); uint h = q.x*1597334677u ^ q.y*3812015801u; h = (h ^ (h >> 15))*2246822519u; h ^= h >> 13; return float(h & 65535u)/65535.0; }
-  // x and y lean, z height, w whether this block belongs to the emblem
   vec4 pressed(vec2 cell){
     vec2 q = ((floor(cell) + 0.5)*vec2(${BLOCK.w.toFixed(5)}, ${BLOCK.h.toFixed(5)}) - uBox.xy)/(uBox.z*1.2) + 0.5;
     if (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) return vec4(0.0);
@@ -49,8 +45,6 @@ const HEIGHT = `
   }
   float out_(vec4 p, vec2 cell){ return mix(roll(cell)*0.1, 0.22 + p.z*1.15, p.w*uRise); }`;
 
-// the last wall of skell and the first thing in the games are this same mesh. at rest it is a wall with the emblem pressed into it,
-// and in flight every block turns over and lands as a piece of a screen
 export function createBlocks({ renderer, hall, blank, lite }) {
   const none = new THREE.Matrix4(), own = {
     uK: { value: 0 }, uTo: { value: none }, uTurn: { value: 0 }, uMid: { value: 0 }, uGrid: { value: new THREE.Vector3(1, ROWS, 1) }, uBack: { value: 0 },
@@ -70,7 +64,6 @@ export function createBlocks({ renderer, hall, blank, lite }) {
         vec4 print = pressed(aCell); vOn = print.w*uRise; vLean = print.xy; vRoll = rnd.y;
         float far_ = length(aCell/vec2(cols, rows)*vec2(1.5, 1.0));
         float k = clamp((uK*1.62 - far_*0.52 - rnd.x*0.1)/0.5, 0.0, 1.0), e = k*k*(3.0 - 2.0*k), air = sin(PI*k);
-        // a ring runs out from where the emblem went in, and each block turns up as it goes by
         float ring = uFront - length(aCell*vec2(${BLOCK.w.toFixed(5)}, ${BLOCK.h.toFixed(5)})) - rnd.x*0.35, born = smoothstep(0.0, 1.0, ring);
         vK = k; vOut = out_(print, aCell)*smoothstep(0.5, 3.6, ring) + 0.5*exp(-pow((ring - 0.9)/0.8, 2.0))*(1.0 - k);
         vec3 from = vec3(sin(th)*r, uMid + aCell.y*cell.y, uBack - cos(th)*r), n0 = vec3(-sin(th), 0.0, cos(th));
@@ -86,7 +79,6 @@ export function createBlocks({ renderer, hall, blank, lite }) {
         vec3 face = vec3(normal.x, normal.y*c - normal.z*q, normal.y*q + normal.z*c);
         v = vec3(v.x*cos(yaw) + v.z*sin(yaw), v.y, v.z*cos(yaw) - v.x*sin(yaw));
         vN = vec3(face.x*cos(yaw) + face.z*sin(yaw), face.y, face.z*cos(yaw) - face.x*sin(yaw));
-        // they open like a tunnel, i go through the middle of it
         vec2 away = normalize(aCell + (rnd - 0.5)*3.0 + 0.001)*air*(0.34 + rnd.y*0.8);
         vec3 w = mix(from, there, e);
         w.x += away.x*1.3; w.y = max(w.y + away.y*mix(0.35, 1.0, step(0.0, away.y)), mix(-9.0, 0.09, smoothstep(0.02, 0.2, k)*(1.0 - smoothstep(0.8, 0.98, k))));
@@ -100,7 +92,6 @@ export function createBlocks({ renderer, hall, blank, lite }) {
       varying vec2 vCell, vScreen, vLean; varying vec3 vFace, vN, vW; varying float vK, vShade, vOut, vOn, vRoll;
       ${HEIGHT}
       vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }
-      // the light comes in low from one side, so what sticks out throws a shadow over its neighbours
       float reached(vec2 at, float h, vec3 l){
         vec2 step_ = l.xy/max(length(l.xy), 0.001); float climb = l.z/max(length(l.xy), 0.001), lit = 1.0;
         for (int i = 1; i <= ${lite ? 6 : 9}; i++) {
@@ -114,7 +105,6 @@ export function createBlocks({ renderer, hall, blank, lite }) {
         if (vFace.z < -0.5) col = pow(texture2D(tMap, q).rgb, vec3(uLift))*uGain;
         else {
           bool front = vFace.z > 0.5; vec2 at = vCell*vec2(${BLOCK.w.toFixed(5)}, ${BLOCK.h.toFixed(5)});
-          // every face leans the way the real emblem leans there: polished metal, seen through a grid
           vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), n) + 1e-4), lean = front ? normalize(n + (side*vLean.x + vec3(0.0, vLean.y, 0.0))*vOn*1.15 + (vRoll - 0.5)*vec3(0.05, 0.08, 0.0)) : n;
           vec3 look = reflect(-v, lean)*vec3(-1.0, 1.0, 1.0), seen = min(textureCube(tEnv, look, front ? 0.0 : 2.5).rgb, vec3(6.0)), haze = textureCube(tEnv, look, 5.0).rgb;
           vec3 to = uSun - vec3(at, vOut), l = normalize(to); float fall = 30.0/(6.0 + dot(to, to)), hit = front ? (vK < 0.2 ? mix(reached(at, vOut, l), 0.7, vK*5.0) : 0.7) : 0.4;
@@ -122,7 +112,6 @@ export function createBlocks({ renderer, hall, blank, lite }) {
           vec2 e = min(fract(vCell + 0.5), 1.0 - fract(vCell + 0.5)); float bevel = front ? smoothstep(0.0, 0.1, min(e.x, e.y)) : 1.0;
           vec3 stone = vec3(0.03, 0.032, 0.037)*(0.55 + 0.9*vRoll);
           col = stone*(0.12 + 4.2*flat_*hit*fall) + haze*0.012;
-          // polished where the emblem is: sharp reflections, and enough of the soft ones for its shape to read whole
           vec3 metal = seen*(0.34 + 0.5*hit) + haze*0.16 + vec3(0.075, 0.08, 0.088) + vec3(1.0, 0.985, 0.96)*pow(max(flat_, 0.0), 2.0)*hit*fall*0.55;
           col = mix(col, metal, vOn);
           col *= 1.0 + 1.6*min(vK*6.0, 1.0)*(1.0 - vOn);
@@ -141,12 +130,9 @@ export function createBlocks({ renderer, hall, blank, lite }) {
     mesh.count = cols * ROWS;
     own.uGrid.value.set(cols, ROWS, scale);
   }
-  // it wears the picture of whatever screen it is about to become
   const wear = (u) => ["tMap", "uTex", "uLift", "uGain", "uAspect", "uSize", "uBend", "uR"].forEach((name) => { material.uniforms[name] = u[name]; });
   const ready = pressEmblem(renderer).then((t) => { own.tPrint.value = t; }).catch((error) => console.warn("skell", error));
   return { mesh, own, lay, wear, ready };
 }
-// where that light stops, both rooms have to agree or the cut between them shows
 export const SUN = { x: -5.2, y: 4.6, z: 3.1 };
-// how tall the emblem stands on that wall, so that a phone sees all of it too
 export const emblemOn = (narrow) => (narrow ? 5.7 : 8.4);

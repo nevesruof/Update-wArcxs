@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=20";
-import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=20";
-import { createHall } from "./hall.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=21";
+import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, view } from "./kit.js?v=21";
+import { createHall } from "./hall.js?v=21";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -21,14 +21,13 @@ const software = /swiftshader|llvmpipe|software/i.test((() => {
   return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "";
 })());
 const lite = coarse || (software && !/[?&]full\b/.test(location.search));
-// i size the picture by how many pixels it holds, a 4k monitor does not need sixteen times the work of a phone
 const PIXELS = coarse ? 2e6 : 3.3e6;
 let scale = 1;
-const density = () => (software ? 1 : Math.min(devicePixelRatio || 1, coarse ? 2.5 : 1.75, Math.sqrt(PIXELS / (innerWidth * innerHeight))) * scale);
-let DPR = density();
+const density = () => (software ? 1 : Math.min(devicePixelRatio || 1, coarse ? 2.5 : 1.75, Math.sqrt(PIXELS / (view.w * view.h))) * scale);
+let DPR = 0;
 renderer.setClearColor(0x000000, 1);
 useRenderer(renderer);
-// everything i drew by hand is gone from memory by then, starting over is the only clean way back
+// lo que dibuje a mano ya no esta en memoria cuando el contexto vuelve, recargar es lo unico limpio que encontre
 renderer.domElement.addEventListener("webglcontextrestored", () => location.reload());
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
@@ -37,25 +36,26 @@ renderer.debug.checkShaderErrors = false;
 
 const blank = new THREE.DataTexture(new Uint8Array([14, 16, 20, 255]), 1, 1);
 blank.needsUpdate = true;
-const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 800 }) : setTimeout(fn, 60));
 
 const loader = new THREE.TextureLoader();
 loader.setCrossOrigin("anonymous");
+const weight = ({ image }) => (image?.width ? image.width * image.height * 4 : 0);
 const pictures = new Map();
 function picture(url) {
   if (!url) return Promise.resolve(null);
   let entry = pictures.get(url);
   if (!entry) {
     entry = { refs: 0 };
-    entry.job = new Promise((resolve) => loader.load(url, (t) => {
+    entry.job = loader.loadAsync(url).then(async (t) => {
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = 4;
-      // i decode before handing it over and upload while idle, so a new picture never stalls the frame it first shows up in
-      Promise.resolve(t.image?.decode?.()).catch(() => {}).then(() => {
-        resolve(t);
-        idle(() => pictures.get(url) === entry && renderer.initTexture(t));
-      });
-    }, undefined, () => resolve(null)));
+      await t.image.decode?.().catch(() => {});
+      await share(weight(t));
+      if (pictures.get(url) !== entry) return t;
+      renderer.initTexture(t);
+      t.userData.lift = lift(t);
+      return t;
+    }).catch(() => null);
     pictures.set(url, entry);
   }
   entry.refs++;
@@ -96,7 +96,6 @@ class Director extends Pass {
       fragmentShader: `
         uniform sampler2D tA, tB, tStill; uniform int uMode; uniform float uK, uAspect, uAt, uWipe, uUp; varying vec2 vAt;
         void main(){
-          // the menu changes rooms like pages: the next one slides over a still of the last, and both move a little slower than the edge
           float edge = uUp > 0.0 ? vAt.y - uWipe : 1.0 - vAt.y - uWipe; bool old = edge > 0.0;
           vec2 vUv = vAt; vUv.y += old ? -uUp*uWipe*0.35 : uUp*(1.0 - uWipe)*0.35;
           vec3 col;
@@ -119,7 +118,7 @@ class Director extends Pass {
             col = d < half_ ? mix(texture2D(tA, vUv).rgb, hot, ends) : texture2D(tA, vUv).rgb*(1.0 - smoothstep(0.0, 0.25, uK)) + red*glow*ends*0.9;
           }
           if (old) col = texture2D(tStill, clamp(vUv, 0.0, 1.0)).rgb*(1.0 - 0.6*uWipe);
-          // one bad pixel is enough for the bloom to turn the whole frame black
+          // un solo pixel roto me deja todo el bloom en negro
           if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
           col = min(col, vec3(14.0));
           gl_FragColor = vec4(col, 1.0);
@@ -127,7 +126,6 @@ class Director extends Pass {
     }));
   }
   setSize(w, h) { this.a.setSize(w, h); this.b.setSize(w, h); this.still?.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
-  // the small frame of the menu never shows more than half the pixels, so half of them is all i keep
   hold(r) {
     this.still ||= new THREE.WebGLRenderTarget(Math.ceil(this.a.width / 2), Math.ceil(this.a.height / 2), { type: THREE.HalfFloatType, depthBuffer: false });
     this.uniforms.tStill.value = blank; this.uniforms.uWipe.value = 1;
@@ -138,9 +136,14 @@ class Director extends Pass {
   }
   render(r, write) {
     const { a, b, mode, k } = this.shot;
-    clock.frame++;
-    if (a) { r.setRenderTarget(this.a); r.render(a.scene, a.camera); }
-    if (b) { r.setRenderTarget(this.b); r.render(b.scene, b.camera); }
+    for (const [shot, target] of [[a, this.a], [b, this.b]]) {
+      if (!shot) continue;
+      const { scene, camera } = shot;
+      scene.updateMatrixWorld();
+      scene.userData.floor?.userData.reflect(r, scene, camera);
+      r.setRenderTarget(target);
+      r.render(scene, camera);
+    }
     this.uniforms.uMode.value = a && b ? mode : b ? 1 : 0;
     this.uniforms.uK.value = k;
     r.setRenderTarget(this.renderToScreen ? null : write);
@@ -163,7 +166,7 @@ const lens = new ShaderPass({
       float r = length(q) + 0.0001, x = (r - uPulse.z)/0.36;
       return uv - q/r*uPulse.w*k*x*exp(-x*x)*1.6/vec2(uAspect, 1.0);
     }
-    // with sines a phone draws waves instead of noise
+    // con senos el telefono me dibujaba ondas en vez de ruido
     float hash(uvec2 p, uint t){ uint h = p.x*1597334677u ^ p.y*3812015801u ^ t*2654435761u; h = (h ^ (h >> 15))*2246822519u; h ^= h >> 13; return float(h & 65535u)/65535.0; }
     vec2 barrel(vec2 uv, float k){
       vec2 d = (uv-0.5)*vec2(uAspect,1.0);
@@ -188,30 +191,75 @@ const lens = new ShaderPass({
     }`,
 });
 composer.addPass(lens);
-composer.addPass(new OutputPass());
+const output = new OutputPass();
+output.material.defines = { SRGB_TRANSFER: "", ACES_FILMIC_TONE_MAPPING: "" };
+composer.addPass(output);
 
 const nextFrame = () => new Promise(requestAnimationFrame);
-// nothing heavy may land on top of the wave, unless the visitor already jumped to another room
 const quiet = async () => { while (hall.igniting && at().name === "kv") await nextFrame(); };
-// i compile against the buffer the rooms really draw into: three keys its programs by it, and a wrong guess compiles twice
-async function prepare(object, camera, scene = null) {
-  await quiet();
-  const prev = renderer.getRenderTarget(), hidden = [], textures = new Set();
-  object.traverse((o) => {
-    if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; }
-    for (const m of [].concat(o.material || [])) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) textures.add(v);
-  });
-  let pending;
-  try { renderer.setRenderTarget(director.b); pending = [...renderer.compile(object, camera, scene)]; }
-  finally { hidden.forEach((o) => { o.visible = false; }); renderer.setRenderTarget(prev); }
-  // three's compileAsync never answers if a material is disposed halfway, and the captures do that when the list changes
-  while ((pending = pending.filter((m) => renderer.properties.get(m).currentProgram?.isReady() === false)).length) await nextFrame();
-  // waiting for an idle moment per texture kept the car hidden for half a minute, so i give uploads a slice of every frame
-  let since = performance.now();
-  for (const t of textures) {
-    if (performance.now() - since > 5) { await nextFrame(); since = performance.now(); }
-    renderer.initTexture(t);
+
+const ASIDE = 30, corner = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: director.a.samples }), eye = new THREE.PerspectiveCamera(), nothing = () => {};
+eye.layers.set(ASIDE);
+function aside(target, job) {
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  try { return job(); } finally { renderer.setRenderTarget(before); }
+}
+// compilar no me alcanza, el telefono termina el shader en el primer dibujo: por eso dibujo todo una vez donde no se ve
+function rehearse(meshes, scene, shadows) {
+  const loose = new Set(), hidden = [], lamps = [];
+  for (const mesh of meshes) {
+    let top = mesh;
+    for (let o = mesh; o; o = o.parent) { top = o; if (!o.visible) { hidden.push(o); o.visible = true; } }
+    if (top !== scene) loose.add(top);
   }
+  const was = meshes.map((mesh) => [mesh.layers.mask, mesh.frustumCulled, mesh.onBeforeRender]);
+  meshes.forEach((mesh) => { mesh.layers.set(ASIDE); mesh.frustumCulled = false; mesh.onBeforeRender = nothing; });
+  scene.traverse((o) => { if (!o.isLight) return; o.layers.enable(ASIDE); if (o.castShadow) lamps.push([o.shadow, o.shadow.needsUpdate]); });
+  loose.forEach((o) => scene.add(o));
+  lamps.forEach(([shadow]) => { shadow.needsUpdate = shadows; });
+  aside(corner, () => renderer.render(scene, eye));
+  lamps.forEach(([shadow, asked]) => { shadow.needsUpdate = asked || shadows; });
+  loose.forEach((o) => scene.remove(o));
+  meshes.forEach((mesh, i) => { [mesh.layers.mask, mesh.frustumCulled, mesh.onBeforeRender] = was[i]; });
+  hidden.forEach((o) => { o.visible = false; });
+}
+const buffers = new WeakSet();
+function bulk({ geometry }) {
+  let bytes = 0;
+  for (const part of [geometry.index, ...Object.values(geometry.attributes)]) {
+    const store = part?.data || part;
+    if (store && !buffers.has(store)) { buffers.add(store); bytes += store.array.byteLength; }
+  }
+  return bytes;
+}
+async function prepare(things, camera, scene) {
+  await quiet();
+  const meshes = [], textures = new Set(), kinds = new Map(), cast = new Map();
+  for (const thing of [].concat(things)) thing.traverse((o) => {
+    if (!o.material) return;
+    meshes.push(o);
+    for (const m of [].concat(o.material)) {
+      if (!kinds.has(m)) kinds.set(m, o);
+      if (o.castShadow) cast.set([m.side, m.alphaTest > 0, Boolean(o.isInstancedMesh)].join(), o);
+      for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.version && v.image) textures.add(v);
+    }
+  });
+  const inTurn = (list, bytes, job) => Promise.all([...list].map(async (it) => { await share(bytes(it)); job(it); }));
+  await Promise.all([
+    inTurn(new Set(kinds.values()), () => 2e6, (mesh) => aside(corner, () => renderer.compile(mesh, camera, scene))),
+    inTurn(textures, weight, (t) => renderer.initTexture(t)),
+  ]);
+  let pending = [...kinds.keys()];
+  while ((pending = pending.filter((m) => renderer.properties.get(m).currentProgram?.isReady() === false)).length) await nextFrame();
+  const groups = [{ list: [], bytes: 0 }];
+  for (const mesh of meshes) {
+    if (groups.at(-1).bytes > 2.5e6) groups.push({ list: [], bytes: 0 });
+    groups.at(-1).list.push(mesh);
+    groups.at(-1).bytes += bulk(mesh) + 2.5e5;
+  }
+  await inTurn(groups, ({ bytes }) => bytes, ({ list }) => rehearse(list, scene, false));
+  await inTurn([...cast.values(), ...cast.values()], () => 2e6, (mesh) => rehearse([mesh], scene, true));
 }
 const shared = { renderer, coarse, software, lite, calm, blank, prepare, markGeometry: null };
 const hall = createHall(shared);
@@ -219,27 +267,31 @@ shared.hall = hall;
 const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
+const loadFonts = (...fonts) => Promise.all(fonts.map((font) => document.fonts.load(font))).catch(() => {});
 const makers = {
-  skell: () => import("./skell.js?v=20").then((m) => m.createSkell(shared)),
-  music: () => import("./music.js?v=20").then((m) => m.createMusic(shared)),
-  games: () => import("./games.js?v=20").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=20").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=20").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=20").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=21").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=21").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=21").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=21").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=21").then((m) => m.createGarage(shared)),
+  desk: () => Promise.all([import("./desk.js?v=21"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
 };
 const roomOf = (name) => ({ kv: "hall", listening: "music", links: "desk" })[name] || name;
 const jobs = new Map();
 function room(name) {
-  if (rooms[name]) return Promise.resolve(rooms[name]);
-  if (!jobs.has(name)) {
-    jobs.set(name, makers[name]().then((made) => {
-      rooms[name] = made;
-      made.resize(innerWidth, innerHeight, DPR);
-      feed(name);
-      warm(made);
-      return made;
-    }).catch((error) => { jobs.delete(name); console.warn(name, error); }));
-  }
+  if (rooms[name]?.drawn) return Promise.resolve(rooms[name]);
+  if (!jobs.has(name)) jobs.set(name, makers[name]().then(async (made) => {
+    rooms[name] = made;
+    made.resize(view.w, view.h, DPR);
+    feed(name);
+    await share();
+    made.drawn = true;
+    for (const { scene, camera } of made.views ? made.views() : [made]) {
+      scene.matrixWorldAutoUpdate = false;
+      prepare(scene, camera, scene);
+    }
+    return made;
+  }).catch((error) => { jobs.delete(name); console.warn(name, error); }));
   return jobs.get(name);
 }
 const extras = { rows: null, desk: null, live: false };
@@ -248,18 +300,14 @@ function feed(name) {
   if (!it) return;
   if (name === "skell" && lists.skell.length) it.setCaptures(lists.skell);
   if (name === "games") { if (lists.skell.length) it.setLast(lists.skell[0]); if (lists.playing.length) it.setGames(lists.playing); }
-  if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(lists.listening.at(-1)?.texture || null, lists.listening[0]?.texture); }
+  if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(lists.listening.at(-1)?.texture || null); }
   if (name === "music") { if (lists.listening.length) it.setCovers(lists.listening, release); it.setLive(extras.live); }
 }
-async function warm(made) {
-  for (const { scene, camera } of made.views ? made.views() : [made]) await prepare(scene, camera);
-}
-
+const here = (name) => (rooms[name]?.drawn ? rooms[name] : null);
 const FADE = 2, SLIT = 3, LINE = 4;
 const plan = {
-  kv: (p) => ({ a: p > 0.5 && rooms.skell ? ["skell", "skell", band(p, 0.5, 1) - 1] : ["hall", "kv", p] }),
-  // both rooms show the same wall from the same place here, so this cut needs nothing to hide it
-  skell: (p) => ({ a: p > 0.976 && rooms.games?.ready ? ["games", "games", 0] : ["skell", "skell", p] }),
+  kv: (p) => ({ a: p > 0.5 && here("skell") ? ["skell", "skell", band(p, 0.5, 1) - 1] : ["hall", "kv", p] }),
+  skell: (p) => ({ a: p > 0.976 && here("games")?.ready ? ["games", "games", 0] : ["skell", "skell", p] }),
   games: (p) => { const out = rooms.games?.out(p) || 0; return { a: ["games", "games", p], b: out > 0.286 ? ["objects", "objects", band(out, 0.286, 1) - 1] : null, mode: SLIT, k: band(out, 0.32, 1) }; },
   objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
   garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["music", "music", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
@@ -271,8 +319,9 @@ const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "
 
 const S = { ignited: false, at: 0 };
 function pose([name, seg, p], t, dt) {
-  const it = rooms[name];
+  const it = here(name);
   if (!it) return null;
+  for (const one of [hall, it]) if (one.stale) { one.stale = false; one.resize(view.w, view.h, DPR); }
   if (seg === "kv") it.updateKv(p, t, dt, pointer, S.ignited || calm);
   else it.update(seg, p, t, dt, pointer);
   return it;
@@ -305,19 +354,20 @@ function arrive(name) {
 function viewOf(it) { return it.view ? it.view() : it; }
 
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const w = innerWidth, h = canvas.clientHeight || innerHeight, was = [view.w, view.h, DPR].join();
+  Object.assign(view, { w, h });
   DPR = density();
+  if ([w, h, DPR].join() === was) return;
   renderer.setPixelRatio(DPR);
   composer.setPixelRatio(DPR);
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   bloom.setSize(Math.round(w * DPR * 0.5), Math.round(h * DPR * 0.5));
   lens.uniforms.uAspect.value = director.uniforms.uAspect.value = w / h;
-  Object.values(rooms).forEach((it) => it.resize(w, h, DPR));
+  Object.values(rooms).forEach((it) => { it.stale = true; });
 }
 
-// if the machine misses frames i give up pixels before anything else, but only while it helps: a phone saving battery
-// is held at thirty frames whatever i draw, and lowering it there just makes it ugly
+// si faltan cuadros bajo la resolucion y si no ayuda la regreso, porque un iphone ahorrando bateria va a 30 haga lo que haga
 const beat = { sum: 0, n: 0, tried: 0, held: 0 };
 let settled = 0;
 function pace(dt, now) {
@@ -336,10 +386,10 @@ function pace(dt, now) {
   resize();
 }
 
-// the menu can put another room in front of the page without moving it
-const ORDER = Object.keys(plan), WIPE = 620, look = { name: null, p: 0, ask: 0, at: -1e9 };
+const ORDER = Object.keys(plan), WIPE = 620, look = { name: null, want: null, p: 0, ask: 0, at: -1e9 };
 async function peek(name, p = 0) {
   const ask = ++look.ask;
+  look.want = name;
   if (name) {
     const made = await room(roomOf(name));
     for (let i = 0; i < 180 && made?.ready === false; i++) await nextFrame();
@@ -347,7 +397,6 @@ async function peek(name, p = 0) {
   }
   const from = look.name ? { ...look } : at(), to = name ? { name, p } : at();
   Object.assign(look, { name, p });
-  // once the page has gone to where the picture was standing, both are the same view and there is nothing to change
   if (from.name === to.name && Math.abs(from.p - to.p) < 0.01) return;
   director.hold(renderer);
   director.uniforms.uUp.value = ORDER.indexOf(to.name) < ORDER.indexOf(from.name) ? -1 : 1;
@@ -355,25 +404,22 @@ async function peek(name, p = 0) {
   if (!calm) while (performance.now() - look.at < WIPE && ask === look.ask) await nextFrame();
 }
 
-let last = performance.now(), frameId = 0;
+let last = performance.now(), started = false;
 function frame(now) {
-  if (document.hidden) return;
-  frameId = requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const gap = now - last, dt = Math.min(0.05, gap / 1000), flow = at(), wanted = here(roomOf(look.want || flow.name));
   last = now;
-  pointer.x += (pointer.tx - pointer.x) * 0.06;
-  pointer.y += (pointer.ty - pointer.y) * 0.06;
-  const flow = at(), wipe = calm ? 1 : band(now - look.at, 0, WIPE);
+  if (!wanted || wanted.ready === false) spend(8, Math.max(12, gap / 2));
+  else if (!hall.igniting || flow.name !== "kv") spend(clamp(gap / 16, 1, 4), Math.max(4, gap / 4));
+  if (!started) return;
+  const near = 1 - Math.pow(0.94, dt * 60), wipe = calm ? 1 : band(now - look.at, 0, WIPE);
+  pointer.x += (pointer.tx - pointer.x) * near;
+  pointer.y += (pointer.ty - pointer.y) * near;
   director.uniforms.uWipe.value = 1 - Math.pow(1 - wipe, 3.2);
   show(look.name ? look : flow, now / 1000, dt);
   if (flow.name !== segment) arrive(flow.name);
   composer.render(dt);
   pace(dt, now);
 }
-document.addEventListener("visibilitychange", () => {
-  cancelAnimationFrame(frameId);
-  if (!document.hidden) { last = performance.now(); frameId = requestAnimationFrame(frame); }
-});
 
 const revision = { skell: 0, playing: 0, listening: 0 };
 async function fill(kind, items) {
@@ -386,8 +432,7 @@ async function fill(kind, items) {
   if (id !== revision[kind]) return release(list);
   const before = lists[kind];
   lists[kind] = list;
-  // the old covers are still on the sleeves while the new ones print over them, so the music lets go of them itself
-  if (kind === "listening") { if (rooms.music) rooms.music.setCovers(list, release); else release(before); rooms.desk?.setCover(list.at(-1)?.texture || null, list[0]?.texture); return; }
+  if (kind === "listening") { if (rooms.music) rooms.music.setCovers(list, release); else release(before); rooms.desk?.setCover(list.at(-1)?.texture || null); return; }
   feed("skell"); feed("games");
   release(before);
 }
@@ -397,20 +442,19 @@ const free = (e) => !e.target.closest("a,button,input,[data-ui]");
 const touch = { on: false, x: 0, y: 0, x0: 0, y0: 0 };
 addEventListener("pointermove", (e) => {
   pointer.tx = e.clientX / innerWidth - 0.5;
-  pointer.ty = e.clientY / innerHeight - 0.5;
+  pointer.ty = e.clientY / view.h - 0.5;
   if (!touch.on) return;
-  const dx = (e.clientX - touch.x) / innerWidth, dy = (e.clientY - touch.y) / innerHeight;
+  const dx = (e.clientX - touch.x) / innerWidth, dy = (e.clientY - touch.y) / view.h;
   touch.x = e.clientX; touch.y = e.clientY;
   if (at().name === "kv") hall.spin(dx, dy);
   else if (at().name === "objects") rooms.objects?.spin(dx, dy);
-  else if (at().name === "links") rooms.desk?.spin(dx, dy);
   else if (at().name === "desk") rooms.desk?.drag(e.clientX, e.clientY);
 }, { passive: true });
 addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !free(e)) return;
   const name = at().name;
   Object.assign(touch, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
-  touch.on = name === "desk" ? Boolean(rooms.desk?.grab(e.clientX, e.clientY)) : !coarse && ["kv", "objects", "links"].includes(name);
+  touch.on = name === "desk" ? Boolean(rooms.desk?.grab(e.clientX, e.clientY)) : !coarse && ["kv", "objects"].includes(name);
   html.classList.toggle("dragging", touch.on);
 });
 addEventListener("pointerup", (e) => {
@@ -448,18 +492,23 @@ const api = {
 };
 
 async function boot() {
-  await Promise.all([`400 200px ${FONT.brand}`, tall(200, 800), text(40), mono(40)].map((f) => document.fonts.load(f))).catch(() => {});
+  window.takeFrame = frame;
   resize();
+  await loadFonts(tall(200, 800), text(40), mono(40));
   shared.markGeometry = await hall.load();
+  hall.drawn = true;
+  hall.scene.matrixWorldAutoUpdate = false;
+  const passes = new THREE.Group();
+  for (const material of [director.quad.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, lens.material, output.material]) passes.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+  await Promise.all([prepare(hall.scene, hall.camera, hall.scene), prepare(passes, eye, new THREE.Scene())]);
+  hall.updateEnv(new THREE.Vector3(0, -0.3, -2), true);
   addEventListener("resize", resize);
   window.takeStage = api;
-  (window.stageQueue || []).forEach(([m, ...args]) => api[m] && api[m](...args));
-  window.stageQueue = [];
+  (window.stageQueue || []).forEach(([m, ...args]) => api[m](...args));
+  started = true;
   html.classList.add("stage-on");
-  frameId = requestAnimationFrame(frame);
-  if (html.classList.contains("winter")) import("./winter.js?v=20").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(hall.scene, hall.camera); hall.winter = it; }).catch((error) => console.warn("winter", error));
-  // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=20");
+  if (window.takeSeason) import("./winter.js?v=21").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=21");
   fetchPorsche();
   await quiet();
   await room("skell");

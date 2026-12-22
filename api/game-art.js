@@ -2,7 +2,7 @@ import { endpoint } from "../lib/http.js";
 import { readHistory } from "../lib/bot.js";
 import { gameArt } from "../lib/game-art.js";
 
-// i only look up games the bot has seen, so nobody can use this to search whatever they want
+// solo busco juegos que el bot ya vio, asi nadie usa esto para buscar lo que quiera
 export default endpoint(
   async (params) => {
     const ids = new Set(params.getAll("id").slice(0, 10));

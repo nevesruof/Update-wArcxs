@@ -1,20 +1,16 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text } from "./kit.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text, view } from "./kit.js?v=21";
 
-// x, z and turn of each thing. the phone needs its own table, it sees a tall slice of the room
 const LEFT = {
   wide: { hub: [-0.52, -0.36, 0.32], cup: [-0.86, -0.17, 0.7], sketch: [0.125, 0.335, -0.13], pencil: [0.185, 0.35, 1.2], driver: [0.42, 0.355, 0.42], screws: [0.3, 0.315, 0.4], keys: [-0.53, 0.33, 0.5], usb: [0.47, -0.2, 0.9], strip: [0.63, 0.06, -0.24], cases: [0.93, -0.36, -0.3], play: [0.74, -0.1, -0.35] },
   tall: { hub: [-0.4, -0.36, 0.34], cup: [-0.57, -0.17, 0.5], sketch: [-0.24, 0.7, 0.1], pencil: [-0.185, 0.72, 1.36], driver: [-0.33, 0.95, 0.5], screws: [-0.19, 0.9, 0.2], keys: [0.13, 1.19, -0.5], usb: [0.42, 0.2, 1.1], strip: [0.35, 0.64, -0.12], cases: [0.54, -0.37, -0.25], play: [0.42, -0.06, -0.42] },
 };
 const PAD_TOP = 0.0098, CASE = { w: 0.19, h: 0.0142, d: 0.135 };
-// cell in stains.webp and side of the square it was baked on
 const STAIN = { hub: [0, 0, 0.304], cup: [1, 0, 0.208], sketch: [2, 0, 0.2945], pencil: [3, 0, 0.2585], driver: [0, 1, 0.233], screws: [1, 1, 0.127], keys: [2, 1, 0.2111], usb: [3, 1, 0.132] };
 
-// footprint and height, so a sheet dragged over them climbs instead of cutting through
 const SOLID = { cup: [0.13, 0.13, 0.08], sketch: [0.15, 0.218, 0.0125], pencil: [0.18, 0.009, 0.0185], driver: [0.156, 0.022, 0.0125], screws: [0.08, 0.05, 0.012], keys: [0.13, 0.06, 0.006], usb: [0.055, 0.02, 0.006], strip: [0.062, 0.182, 0.004], cases: [0.2, 0.15, 0.11], play: [0.17, 0.12, 0.06] };
 const COLS = 16, ROWS = 3, CELL = { w: 0.0625, h: 0.092 }, GLYPHS = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-'&!?/()";
 const plain = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9.,:\-'&!?/() ]/g, " ").replace(/\s+/g, " ").trim();
-// a title that does not fit loses whole words before it loses letters
 function trim(s) {
   let t = plain(s);
   while (t.length > COLS && t.includes(" ")) t = t.slice(0, t.lastIndexOf(" "));
@@ -37,7 +33,6 @@ function createBoard({ calm }) {
   const box = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, H + 0.05, 0.05), frame);
   box.position.z = -0.027; box.castShadow = box.receiveShadow = true;
   group.add(box);
-  // four pieces a cell: the halves that stay, and the one leaf that falls with the old letter in front and the new one behind
   const g = new THREE.BufferGeometry(), pos = [], uv = [], part = [], w = CELL.w * 0.9, h = CELL.h * 0.92;
   const quad = (y0, y1, z, k, flip) => [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(([a, b]) => { pos.push((flip ? 0.5 - a : a - 0.5) * w, mix(y0, y1, b), z); uv.push(a, mix(y0, y1, b) / h + 0.5); part.push(k); });
   quad(0.0007, h / 2, 0, 0); quad(-h / 2, -0.0007, 0, 1); quad(0.0007, h / 2, 0, 2); quad(-h / 2, -0.0007, 0, 3);
@@ -154,8 +149,6 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
       g.fillStyle = "rgba(255,255,255,0.66)"; g.font = text(36); g.fillText(song.artist, m, 266);
     }
   });
-  setInterval(() => face.userData.redraw(), 20000);
-  // the mesh came with its uv counted from the top
   face.repeat.y = -1; face.offset.y = 1;
   const screenMat = new THREE.MeshBasicMaterial({ map: face, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, side: THREE.DoubleSide }), haloMat = new THREE.MeshBasicMaterial({ color: 0 });
 
@@ -200,7 +193,7 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
       o.traverse((m) => { if (m.isMesh) { m.material = material; m.castShadow = false; } });
       spots.hub.add(o);
     }
-    await prepare(model, camera, scene);
+    await prepare(Object.keys(STAIN).map((n) => spots[n]), camera, scene);
     Object.keys(STAIN).forEach((n) => { spots[n].visible = true; });
     lamp.shadow.needsUpdate = true;
   }).catch((error) => console.warn("things", error));
@@ -216,7 +209,6 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
     spots.strip.add(m); spots.strip.visible = true;
   }
 
-  // the titles come from what i really play, nothing here is made up
   const BACK = ["#121213", "#d9d2c4", "#23282c", "#a8391a", "#3c4038"], spines = [], pile = new THREE.Group();
   const beneath = stain("pad-shadow.webp", 0.3); spots.cases.add(pile, beneath);
   function stack(games) {
@@ -232,10 +224,10 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
         pile.add(box); spines[i] = { box, map };
       }
       spines[i].box.visible = i < games.length;
-      if (games[i]) spines[i].map.userData.redraw(plain(games[i].title));
+      const title = plain(games[i]?.title);
+      if (title && title !== spines[i].title) spines[i].map.userData.redraw(spines[i].title = title);
     });
     roof.position.y = CASE.h * Math.min(games.length, BACK.length);
-    // with no games to show the car simply sits on the wood
     beneath.scale.setScalar(games.length ? 1 : 0.55); beneath.scale.y *= games.length ? 0.78 : 0.62; beneath.rotation.z = games.length ? 0 : roof.rotation.y;
     spots.cases.visible = true; lamp.shadow.needsUpdate = true;
   }
@@ -262,19 +254,20 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function find(x, y) {
-    ray.setFromCamera(ndc.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    ray.setFromCamera(ndc.set((x / view.w) * 2 - 1, 1 - (y / view.h) * 2), camera);
     if (ray.intersectObjects(board.hit, false).length) return "board";
     return spots.hub.visible && ray.intersectObject(spots.hub, true).length ? "hub" : null;
   }
   const solids = Object.entries(SOLID).map(([name, [w, h, top]]) => ({ name, w, h, top, group: spots[name], at: spots[name].position, yaw: 0 }));
   return {
-    stain, solids,
+    stain, solids, tick: face.userData.redraw,
     lay(narrow, screen) {
       for (const [name, [x, z, turn]] of Object.entries(LEFT[narrow ? "tall" : "wide"])) { spots[name].position.set(x, name === "pencil" ? PAD_TOP : 0, z); spots[name].rotation.y = turn; }
       for (const s of solids) s.yaw = s.group.rotation.y;
       board.group.position.set(0, screen.y + screen.h / 2 + (narrow ? 0.15 : 0.035) + board.size.h / 2, wallZ + 0.056);
     },
     setData(next) {
+      const before = JSON.stringify(data.song);
       data = next;
       const pages = [], game = next.games?.[0], build = next.now?.[0];
       if (window.takeSeason) pages.push(window.takeSeason);
@@ -284,7 +277,7 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
       const line = window.takeProfile?.tagline;
       if (line) pages.push(wrap(line));
       board.set(pages);
-      face.userData.redraw();
+      if (JSON.stringify(data.song) !== before) face.userData.redraw();
       stack(next.games || []);
     },
     find,

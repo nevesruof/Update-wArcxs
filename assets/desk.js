@@ -1,16 +1,13 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, mix, mono, NOISE, rbox, tall } from "./kit.js?v=20";
-import { createThings } from "./things.js?v=20";
-import { AT, createLock } from "./lock.js?v=20";
-import { createLinks, K as INNER } from "./portal.js?v=20";
-import { floppy, seal } from "./props.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, NOISE, rbox, tall, view as frame } from "./kit.js?v=21";
+import { createThings } from "./things.js?v=21";
+import { AT, createLock } from "./lock.js?v=21";
+import { CMD, createLinks, K as INNER } from "./portal.js?v=21";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
 const WING = { w: 0.257, gap: 0.03, yaw: 0.26 };
-// one car, three frames: where each display reads inside the sheet, which holds the same shot under three separate lights
 const FRAMES = [[0, 441 / 2701], [449 / 2701, 1803 / 2701], [2260 / 2701, 441 / 2701]];
-// how a pin like this comes to rest when it is dropped: on the edge of its clutch and two of its points
 const REST = [-0.98649, 0.16380, 0.00000, 0.00000, 0.02836, 0.17077, 0.98490, 0.00471, 0.16133, 0.97160, -0.17311, -0.00000, 0, 0, 0, 1], PIN = { size: 0.028002, x: 0.001108, z: 0.007766 };
 const LAMP = 5;
 const INK = "#15130f";
@@ -100,7 +97,6 @@ const SHEETS = {
     g.fillStyle = "#17120d"; g.fillRect(-sw / 2 + 1.8 * MM, -sh / 2 + 1.8 * MM, sw - 3.6 * MM, sh - 3.6 * MM);
     if (emblem) { g.save(); g.translate(0, -0.8 * MM); g.scale(0.0082 * sw / 1.75, 0.0082 * sw / 1.75); g.fillStyle = "#f1e9da"; g.fill(new Path2D(emblem), "evenodd"); g.restore(); }
     g.restore();
-    // the postmark stays clear of the stamp, each of them has to be readable
     g.save(); g.translate(x - 14.6 * MM, y + 12.4 * MM); g.rotate(-0.14); g.strokeStyle = g.fillStyle = "rgba(38, 30, 24, 0.62)"; g.lineWidth = 3;
     for (const r of [9.5, 6.6]) { g.beginPath(); g.arc(0, 0, r * MM, 0, 7); g.stroke(); }
     for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(-10.4 * MM, i * 2.6 * MM); for (let k = 1; k < 4; k++) g.quadraticCurveTo((-10.4 - k * 4.4 + 2.2) * MM, (i * 2.6 + (k % 2 ? 1.4 : -1.4)) * MM, (-10.4 - k * 4.4) * MM, i * 2.6 * MM); g.stroke(); }
@@ -109,7 +105,6 @@ const SHEETS = {
     g.font = tall(6 * MM, 700); g.fillText("TAKE", 0, 2.1 * MM); g.restore(); g.textAlign = "left";
   } },
 };
-// the page prints itself: what you can read on this paper is the code that is about to unlock the screen above it
 const LISTING = { w: 240, h: 212, mm: 5, draw(g, c) {
   const mm = LISTING.mm, W = c.width, H = c.height, edge = 12.7 * mm, row = 3.35 * mm;
   fibre(g, W, H, "#f1f1ea");
@@ -123,14 +118,12 @@ const LISTING = { w: 240, h: 212, mm: 5, draw(g, c) {
     if (!line) all.push("");
     for (let i = 0; i < line.length; i += across) all.push(line.slice(i, i + across));
   }
-  // a ribbon never prints two lines with the same strength
   all.slice(0, Math.floor((H - 12 * mm) / row)).forEach((line, i) => { g.globalAlpha = 0.74 + 0.2 * Math.abs(Math.sin(i * 1.7)); g.fillText(line, edge + 3 * mm, 11.4 * mm + i * row); });
   g.globalAlpha = 1;
   g.globalCompositeOperation = "destination-out";
   for (const x of [edge / 2, W - edge / 2]) for (let y = edge / 2; y < H; y += edge) { g.beginPath(); g.arc(x, y, 2 * mm, 0, 7); g.fill(); }
   g.globalCompositeOperation = "source-over";
 } };
-// drawn once and kept as pictures, the car straight from the model that is parked in the garage
 const PICTURES = { plan: [240, 170], note: [105, 148], tag: [120, 56] };
 const PRINT = { w: 172, h: 104, draw(g, c, data, art) {
   fibre(g, c.width, c.height, "#f6f4ee");
@@ -144,6 +137,33 @@ const SPOT = {
   wide: { sleeve: [-0.575, 0.075, -0.09], photo: [-0.352, 0.215, 0.13], mood: [-0.35, 0.01, -0.12], listing: [-0.128, 0.03, 0.035], plan: [-0.1, 0.2, -0.05], note: [-0.222, 0.082, 0.13], floppy: [-0.05, 0.025, -0.16], tag: [0.0, 0.122, 0.42], uses: [0.128, 0.045, 0.05], print0: [0.36, -0.005, 0.16], print1: [0.44, 0.12, -0.09], print2: [0.335, 0.225, 0.05], envelope: [0.585, 0.235, -0.24], mark: [0.054, 0.186, 2.75] },
   tall: { sleeve: [-0.1, 0.07, -0.1], photo: [-0.2, 0.45, 0.12], mood: [0.135, 0.06, -0.12], listing: [0.085, 0.345, 0.04], plan: [0.07, 0.51, -0.05], note: [0.0, 0.375, 0.12], floppy: [0.155, 0.335, -0.16], tag: [0.14, 0.45, 0.36], uses: [0.29, 0.39, 0.09], print0: [0.06, 0.69, 0.1], print1: [0.18, 0.78, -0.13], print2: [0.02, 0.85, 0.07], envelope: [0.02, 1.05, -0.09], mark: [-0.105, 0.31, 2.75] },
 };
+
+const plain = (color, roughness, metalness = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
+const add = (group, geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; group.add(m); return m; };
+function floppy(label) {
+  const T = 0.0033, group = new THREE.Group(), shell = new THREE.Shape(), pit = plain(0x050506, 0.6);
+  [[-0.045, -0.047], [0.045, -0.047], [0.045, 0.0425], [0.0405, 0.047], [-0.045, 0.047]].forEach(([x, y], i) => (i ? shell.lineTo(x, y) : shell.moveTo(x, y)));
+  add(group, new THREE.ExtrudeGeometry(shell, { depth: T - 0.0008, bevelThickness: 0.0004, bevelSize: 0.0005, bevelOffset: -0.0005, bevelSegments: 2 }).rotateX(-Math.PI / 2), plain(0x1b1d22, 0.46), 0, 0.0004, 0);
+  const leaf = new THREE.Shape(), slot = new THREE.Path();
+  [[-0.024, -0.0157], [0.024, -0.0157], [0.024, 0.0157], [-0.024, 0.0157]].forEach(([x, y], i) => (i ? leaf.lineTo(x, y) : leaf.moveTo(x, y)));
+  [[-0.0165, -0.0122], [-0.0165, 0.0122], [-0.005, 0.0122], [-0.005, -0.0122]].forEach(([x, y], i) => (i ? slot.lineTo(x, y) : slot.moveTo(x, y)));
+  leaf.holes.push(slot);
+  add(group, new THREE.ExtrudeGeometry(leaf, { depth: 0.0003, bevelEnabled: false }).rotateX(-Math.PI / 2), plain(0xd2d5d8, 0.32, 0.62, { envMapIntensity: 2.2 }), 0.006, T, -0.0313);
+  add(group, new THREE.BoxGeometry(0.0115, 0.0001, 0.0244), pit, -0.0048, T + 0.00005, -0.0313);
+  for (const x of [-0.0395, 0.0395]) add(group, new THREE.BoxGeometry(0.0042, 0.0001, 0.0046), pit, x, T + 0.00005, 0.0418);
+  add(group, new THREE.PlaneGeometry(0.066, 0.052).rotateX(-Math.PI / 2), plain(0xffffff, 0.8, 0, { map: label }), 0, T + 0.0001, 0.0195);
+  return group;
+}
+function seal(markGeometry) {
+  const group = new THREE.Group(), wax = plain(0x8e1d08, 0.34, 0, { envMapIntensity: 1.6 }), puddle = new THREE.CylinderGeometry(0.0132, 0.0148, 0.0036, 48, 1), p = puddle.attributes.position;
+  for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.055 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+  puddle.computeVertexNormals();
+  add(group, puddle, wax);
+  const press = add(group, markGeometry, wax, 0, 0.0018, 0);
+  press.scale.set(0.0098, 0.0098, 0.007); press.rotation.x = -Math.PI / 2;
+  return group;
+}
+
 
 export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, prepare }) {
   const scene = new THREE.Scene();
@@ -159,7 +179,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   scene.environment = envMap;
   scene.environmentIntensity = 0.4;
 
-  const inner = createLinks({ renderer, lite, calm, markGeometry, prepare });
+  const inner = createLinks({ lite, calm });
   const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
   wood.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix*vec4(position, 1.0)).xyz;");
@@ -191,7 +211,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
 
   const metal = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.36, metalness: 0.75 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.06, metalness: 1, envMapIntensity: 2.6 });
-  const solid = (geometry, material, x, y, z, target = scene) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; target.add(m); return m; };
+  const solid = (geometry, material, x, y, z, target = scene) => add(target, geometry, material, x, y, z);
   const rod = (a, b, r, target) => { const d = b.clone().sub(a), m = solid(new THREE.CylinderGeometry(r, r, d.length(), 14), metal, 0, 0, 0, target); m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize()); return m; };
 
   const lampAt = V3(-1.04, 0.7, -0.12), lampTo = V3(-0.02, 0, 0.1);
@@ -217,7 +237,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   glare.position.set(0, 0.42, -0.34);
   const over = new THREE.DirectionalLight(0xffe3c2, 0.42);
   over.position.set(0.6, 2, 1);
-  // i need this strip behind the monitor, without it the screen has no edge against the wall
   const strip = new THREE.PointLight(0xff5a1f, 0.55, 2.2, 1.6);
   strip.position.set(0, SCREEN.y + 0.02, SCREEN.z - 0.24);
   scene.add(lamp, lamp.target, glare, over, strip);
@@ -234,7 +253,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     return uniform;
   });
   const lock = createLock({ aspect: SCREEN.w / SCREEN.h, frame: FRAMES[1], lights, blank, press: (enter) => press(enter ? ENTER : 38 + Math.floor(Math.random() * 46)) });
-  // the two at the sides only ever show the car
   const display = (frame) => new THREE.ShaderMaterial({
     uniforms: { tKey: lights[0], tRim: lights[1], tCar: lights[2], uLit: { value: V3() }, uFrame: { value: new THREE.Vector2(...FRAMES[frame]) } },
     vertexShader: "varying vec2 vUv; varying vec3 vN, vView; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position, 1.0); vN = normalize(mat3(modelMatrix)*normal); vView = cameraPosition - w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }",
@@ -260,14 +278,12 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   });
   rod(V3(-0.62, -0.06, 0.0), V3(0, -0.06, -0.07), 0.009, screenRig); rod(V3(0.62, -0.06, 0.0), V3(0, -0.06, -0.07), 0.009, screenRig);
   const screen = panels[1];
-  // the presentation starts dark: the lamps of the car first, then the edge light, then the room
   function light(at, away, t, pointer) {
     panels.forEach((panel, i) => {
       const u = panel.material.uniforms, k = at - [0, 0.12, 0.06][i], lamps = band(k, 0.06, 0.12) * (k < 0.2 && !calm ? 0.55 + 0.45 * Math.sign(Math.sin(k * 260)) : 1), sway = calm ? 0 : pointer.x * 0.35 + Math.sin(t * 0.22 + i * 0.5) * 0.14;
       const dim = i === 1 ? 1 : 1 - away * 0.78;
       u.uLit.value.set(ease(band(k, 0.42, 0.88)) * (0.86 - sway) * dim, ease(band(k, 0.22, 0.55)) * (0.92 + sway) * dim, lamps * dim);
     });
-    // whatever the screen shows falls on the desk: it dims while it is locked and floods the table when it opens
     const opened = lock.uniforms.uOpen.value;
     glare.intensity = (0.15 + 1.1 * ease(band(at, 0.3, 0.9))) * (1 - away * 0.45) + 1.9 * ease(band(opened, 0, 0.25)) * (1 - 0.5 * opened);
   }
@@ -282,7 +298,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   }
   caps.castShadow = caps.receiveShadow = true;
   board.add(caps);
-  // nobody is typing, but the keys go down with every dot on the screen
   const ENTER = 3 * 18 + 13, pressed = new Map();
   const press = (i) => pressed.set(i, 1);
   function sinkKeys(dt) {
@@ -307,7 +322,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   }
 
   const papers = {};
-  let pile = 0;
+  let pile = 0, restless = true, shown = minute();
   function place(name, w, h, thick) {
     const group = new THREE.Group();
     scene.add(group);
@@ -327,7 +342,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     return it;
   }
   const inked = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.86, side: THREE.DoubleSide, ...extra });
-  // the record still needs a sleeve when the music api does not answer
   const plainSleeve = canvasTexture(880, 880, (g, c) => {
     const emblem = document.getElementById("markPath")?.getAttribute("d");
     fibre(g, c.width, c.height, "#d8d0c0");
@@ -340,7 +354,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   const groove = canvasTexture(1024, 1024, (g) => {
     g.fillStyle = "#070708"; g.fillRect(0, 0, 1024, 1024);
     for (let r = 176; r < 506; r += 1.5) { const song = Math.abs(Math.sin(r * 0.031 + 0.6)) < 0.045; g.strokeStyle = song ? "rgba(0, 0, 0, 0.9)" : `rgba(255, 255, 255, ${0.035 + 0.075 * Math.abs(Math.sin(r * 0.37) * Math.sin(r * 0.051))})`; g.lineWidth = song ? 2 : 1; g.beginPath(); g.arc(512, 512, r, 0, 7); g.stroke(); }
-    // light combs a record into two bright fans, that is what tells vinyl from a black circle
     for (const [a, wide, k] of [[-0.75, 0.34, 0.5], [2.39, 0.4, 0.42], [0.55, 0.16, 0.18], [3.7, 0.16, 0.16]]) for (let i = -24; i <= 24; i++) { const f = i / 24; g.fillStyle = `rgba(214, 222, 232, ${(k * Math.pow(1 - f * f, 2)) / 22})`; g.beginPath(); g.moveTo(512, 512); g.arc(512, 512, 504, a + f * wide - 0.09, a + f * wide + 0.09); g.fill(); }
     g.fillStyle = "#070708"; g.beginPath(); g.arc(512, 512, 176, 0, 7); g.fill();
   });
@@ -350,7 +363,6 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0036, 24), new THREE.MeshBasicMaterial({ color: 0x050303 })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.0016;
   disc.add(label, hole);
 
-  // what i left in the middle of the table, from the bottom of the pile up
   const picture = (file) => { const t = new THREE.TextureLoader().load(asset(`desk/${file}.webp`), () => { lamp.shadow.needsUpdate = true; }); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   paper("listing", LISTING.w / 1000, LISTING.h / 1000, inked(canvasTexture(LISTING.w * LISTING.mm, LISTING.h * LISTING.mm, LISTING.draw), { alphaTest: 0.5 }));
   for (const [name, [w, h]] of Object.entries(PICTURES)) paper(name, w / 1000, h / 1000, inked(picture(name), name === "tag" ? { alphaTest: 0.5 } : {}), name === "tag" ? 0.0016 : 0.0012);
@@ -359,7 +371,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     string([[-0.047, 0.0008, 0], [-0.0505, 0.0042, 0.0012], [-0.058, 0.0022, 0.004], [-0.071, 0.0022, 0.013], [-0.083, 0.0022, 0.012], [-0.09, 0.0022, 0.022], [-0.1, 0.0022, 0.026]], 0xb23a22);
     string([[-0.047, 0.0008, 0], [-0.0505, 0.0044, -0.0012], [-0.06, 0.0022, -0.002], [-0.07, 0.0022, 0.006], [-0.078, 0.003, 0.018], [-0.086, 0.0022, 0.026], [-0.093, 0.0022, 0.037]], 0xb23a22);
   }
-  place("floppy", 0.09, 0.094, 0.0037).group.add(floppy(() => { lamp.shadow.needsUpdate = true; }));
+  place("floppy", 0.09, 0.094, 0.0037).group.add(floppy(picture("label")));
 
   const drawn = {};
   for (const [name, spec] of Object.entries(SHEETS)) {
@@ -372,39 +384,44 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     return map;
   });
   const wax = seal(markGeometry); wax.position.set(0, 0.003, 0.008); papers.envelope.group.add(wax);
-  if (markGeometry) {
+  {
     const pin = paper("mark", 0.03, 0.03, chrome, 0.0002), body = new THREE.Group();
     const face = solid(markGeometry, chrome, 0, 0, 0, body);
     face.scale.setScalar(PIN.size);
     const post_ = solid(new THREE.CylinderGeometry(0.0007, 0.0007, 0.004, 14), metal, PIN.x, PIN.z, -0.0029, body), clutch = solid(new THREE.CylinderGeometry(0.0046, 0.0046, 0.0021, 40), new THREE.MeshStandardMaterial({ color: 0xc9a05a, roughness: 0.26, metalness: 1 }), PIN.x, PIN.z, -0.0043, body);
     post_.rotation.x = clutch.rotation.x = Math.PI / 2;
     body.matrixAutoUpdate = false; body.matrix.set(...REST);
-    // the shadow map is too coarse for something this small, its shadow is baked with the lamp where it really is
     body.traverse((o) => { o.castShadow = false; });
     pin.group.add(body, things.stain("pin-shadow.webp", 0.1));
   }
 
-  let revision = 0;
+  const known = {};
+  function changed(key, ...parts) {
+    const next = JSON.stringify(parts), is = known[key] !== next;
+    known[key] = next;
+    return is;
+  }
+  let asked = 0;
   async function setDesk(data) {
-    const id = ++revision;
-    for (const name of ["uses", "mood", "envelope", "photo"]) { drawn[name].userData.redraw(data); await new Promise(requestAnimationFrame); if (id !== revision) return; }
+    const { avatar, decor, captures } = data;
+    if (changed("uses", data.uses)) drawn.uses.userData.redraw(data);
+    if (changed("mood", data.custom)) drawn.mood.userData.redraw(data);
+    if (changed("envelope", data.letter)) drawn.envelope.userData.redraw(data);
+    if (changed("user", data.login, data.handle)) lock.setUser(data.login, data.handle);
     things.setData(data);
-    lock.setUser(data.login, data.handle);
-    song = data.song ? `${data.song.title}, ${data.song.artist}` : ""; inner.setSong(first, cover, song);
     papers.mood.group.visible = Boolean(data.custom);
-    papers.photo.group.visible = Boolean(data.avatar);
+    papers.photo.group.visible = Boolean(avatar);
     papers.envelope.group.visible = Boolean(data.letter);
     lamp.shadow.needsUpdate = true;
-    const [avatar, decor, ...shots] = await Promise.all([image(data.avatar), image(data.decor), ...data.captures.slice(0, 3).map(image)]);
-    if (id !== revision) return;
-    drawn.photo.userData.redraw(data, { avatar, decor });
-    lock.setPicture(avatar); inner.props.setPicture(lock.uniforms.tFace.value);
-    prints.forEach((map, i) => map.userData.redraw(data, shots[i]));
+    if (changed("prints", captures)) captures.forEach(async (url, i) => { const shot = await image(url); prints[i].userData.redraw(data, shot); });
+    if (!asked) drawn.photo.userData.redraw(data);
+    if (!changed("photo", data.name, data.handle, data.status, avatar, decor)) return;
+    const id = ++asked, [face, around] = await Promise.all([image(avatar), image(decor)]);
+    if (id !== asked) return;
+    drawn.photo.userData.redraw(data, { avatar: face, decor: around });
+    lock.setPicture(face);
   }
-  let first = null, cover = null, song = "";
-  // the last cover of the music is the sleeve on the table, the first one is what i am listening to
-  function setCover(texture, now_) {
-    cover = texture; first = now_ || texture; inner.setSong(first, cover, song);
+  function setCover(texture) {
     sleeveMat.map = texture || plainSleeve;
     sleeveMat.needsUpdate = true;
     labelMat.map = sleeveMat.map; labelMat.needsUpdate = true;
@@ -419,11 +436,10 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       p.at.set(x + p.dx, 0, z + p.dz); p.yaw = yaw;
     }
     things.lay(narrow, SCREEN);
-    lamp.shadow.needsUpdate = true;
+    restless = lamp.shadow.needsUpdate = true;
   }
   const inFront = (d, dy = 0, side = 0) => V3(side, SCREEN.y + dy, SCREEN.z + d);
   const SEAT = () => (narrow ? { d: 3.15, side: 0, rise: 0.86, dip: 0.3, fov: 50 } : { d: 1.9, side: 0.14, rise: 0.38, dip: 0.015, fov: 43.5 });
-  // close enough to read, far enough to see the keys go down
   const LOGIN = () => (narrow ? { d: 1.95, rise: 0.5, dip: 0.13, fov: 50 } : { d: 1.38, rise: 0.27, dip: 0.085, fov: 43.5 });
   const seatPose = () => { const s = SEAT(); return { pos: inFront(s.d, s.rise, s.side), look: V3(s.side * 0.12, SCREEN.y - s.dip, SCREEN.z), fov: s.fov }; };
   function plot() {
@@ -438,7 +454,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), flat = new THREE.Plane(V3(0, 1, 0), 0), hit = V3();
   let hand = null;
-  const point = (x, y) => ray.setFromCamera(ndc.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+  const point = (x, y) => ray.setFromCamera(ndc.set((x / frame.w) * 2 - 1, 1 - (y / frame.h) * 2), camera);
   function pick(x, y) {
     if (phase.seg !== "desk" || camera.position.y > 2 || phase.p > 0.84 || phase.p < 0.08) return null;
     point(x, y);
@@ -464,7 +480,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     hand.p.at.x = clamp(hit.x + hand.x, -1.2, 1.2); hand.p.at.z = clamp(hit.z + hand.z, 0, 1.1);
     hand.p.dx = hand.p.at.x - bx; hand.p.dz = hand.p.at.z - bz;
   }
-  function drop() { if (hand) { hand.p.held = 0; hand = null; cue("paper"); } }
+  function drop() { if (hand) { hand.p.held = 0; hand = null; restless = true; cue("paper"); } }
   function click(x, y) {
     if (phase.inside) return;
     if (phase.seg === "links" && phase.p > AT.lift[0]) return;
@@ -486,31 +502,44 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     c.fov = camera.fov; c.near = camera.near * sigma; c.far = camera.far * sigma;
     c.updateProjectionMatrix(); c.updateMatrixWorld(true);
   }
-  let lastQ = -1, view = { scene, camera };
+  let typed = "", lastQ = -1, view = { scene, camera };
   const phase = { seg: "desk", p: 0, inside: false, here: 0 };
+  function type(text, audible) {
+    if (text === typed) return;
+    if (audible && text.length > typed.length) cue("key");
+    typed = text;
+    inner.setTyped(text);
+  }
   function eyeInside(c, from, fin, q, pointer) {
-    const v = band(q, AT.cross, AT.desk), k = 1 - Math.pow(1 - v, 2.6), e = ease(v);
-    c.near = 0.3; c.far = 600;
-    aim(c, { pos: from.clone().lerp(fin.pos, k), look: V3(from.x, from.y, from.z - 45).lerp(fin.look.clone().setZ(from.z - 45), e), fov: mix(SEAT().fov, fin.fov, e) + 8 * Math.sin(Math.PI * v) * (1 - v) }, pointer, 0.42 * e, 0, fin.shift[1] * e);
+    const a = 1 - Math.pow(1 - band(q, AT.cross, AT.desk), 2.2), rest_ = band(q, AT.desk, AT.fly[0]), v = band(q, ...AT.fly), k = ease2(v);
+    const hold = V3(0, narrow ? 0.75 : 0.42, mix(-0.4, -1.3, rest_)), fov = narrow ? 58 : 46;
+    c.position.lerpVectors(from, hold, a).lerp(fin.pos, k);
+    c.position.x += pointer.x * mix(0.9 * a, 0.25, k); c.position.y -= pointer.y * mix(0.5 * a, 0.12, k);
+    c.fov = mix(mix(SEAT().fov, fov, ease(a)), fin.fov, k) + 9 * Math.sin(Math.PI * v) * (1 - v);
+    c.near = 0.3; c.far = 600; c.updateProjectionMatrix();
+    c.up.set(Math.sin(v * Math.PI) * 0.04, 1, 0).normalize();
+    c.lookAt(V3(from.x, from.y, from.z - 45).lerp(V3(0, narrow ? 0.95 : 0.5, -13), ease(a)).lerp(fin.look, sm(v * 1.25)));
+    c.up.set(0, 1, 0);
     return v;
   }
   function dive(q, t, dt, pointer) {
     const forward = lastQ >= 0 && q > lastQ && q - lastQ < 0.08;
     if (forward && lastQ < AT.cross && q >= AT.cross) cue("through");
-    if (forward && lastQ < AT.window[0] && q >= AT.window[0]) cue("open");
+    if (forward && lastQ < AT.fly[0] && q >= AT.fly[0]) cue("open");
     lastQ = q;
     lock.update(q, t, dt, calm);
     sinkKeys(dt);
+    type(CMD.slice(0, Math.floor(band(q, ...AT.command) * CMD.length + 1e-4)), forward);
     const seat = SEAT(), login = LOGIN(), fin = inner.final, open = lock.uniforms.uOpen.value;
-    const n = inner.count, stage = { open: band(q, ...AT.window), space: band(q, AT.open[0], AT.cross), here: 0, pick: q < AT.window[1] ? -1 : Math.min(n - 1, Math.floor(band(q, ...AT.pick) * n * 0.999)), t, dt, pointer };
+    const stage = { open: band(q, AT.open[0] + 0.01, AT.cross - 0.01), reveal: band(q, AT.fly[0], AT.fly[0] + 0.115), space: band(q, AT.open[0], AT.open[0] + 0.07), here: 0, t, dt };
     let inside = false;
     if (calm) {
       const near_ = q >= AT.lift[0], cut = AT.open[0];
       inside = q >= cut;
       Object.assign(post, { fade: Math.max(sm(1 - Math.abs(q - cut) / 0.05), sm(1 - Math.abs(q - AT.lift[0]) / 0.03)), bloom: inside ? 0.5 : 0.22, k: inside ? 0 : 0.03, ca: inside ? 0.12 : 0.3, vig: 0.75 });
-      if (inside) { stage.here = 1; inner.camera.near = 0.3; inner.camera.far = 600; aim(inner.camera, fin, pointer, 0, 0, fin.shift[1]); }
+      if (inside) { const c = inner.camera; c.position.copy(fin.pos); c.fov = fin.fov; c.near = 0.3; c.far = 600; c.updateProjectionMatrix(); c.lookAt(fin.look); stage.here = 1; }
       else aim(camera, near_ ? { pos: inFront(login.d, login.rise), look: V3(0, SCREEN.y - login.dip, SCREEN.z), fov: login.fov } : seatPose(), pointer);
-      inner.pose({ ...stage, open: Number(inside), space: Number(inside), pick: inside ? Math.max(0, stage.pick) : -1 });
+      inner.pose({ ...stage, open: 0, reveal: inside ? 1 : 0, space: inside ? 1 : 0 });
     } else if (q < AT.cross) {
       const come = ease2(band(q, 0, 0.19)), push = Math.pow(band(q, AT.send[0] + 0.02, AT.cross), 2.3), level = ease(band(push, 0, 0.6));
       const d = mix(mix(seat.d, login.d, come) * (1 - 0.045 * band(q, 0.19, AT.send[0])), CLOSE, push), side = seat.side * (1 - come);
@@ -523,7 +552,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       const c = inner.camera, v = eyeInside(c, inFront(CLOSE).applyMatrix4(toInner), fin, q, pointer);
       stage.here = v;
       inner.pose(stage);
-      Object.assign(post, { bloom: mix(0.26, 0.2, ease(v)), k: 0, ca: mix(1, 0.12, sm(v * 1.4)), fade: 0, vig: mix(0.9, 0.35, v) });
+      Object.assign(post, { bloom: mix(0.26, 0.55, ease(v)), k: 0, ca: mix(1, 0.12, sm(band(q, AT.cross, AT.desk) * 1.4)), fade: 0, vig: 0.9 });
     }
     lock.uniforms.uMix.value = open >= 1 ? 1 : 0;
     light(1, sm(band(q, AT.lift[0], AT.lift[1])), t, pointer);
@@ -532,7 +561,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     if (inside || open <= 0) return;
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(inner.rt);
-    renderer.clear();
+    inner.scene.updateMatrixWorld();
     renderer.render(inner.scene, inner.camera);
     renderer.setRenderTarget(prev);
     lock.uniforms.tPortal.value = inner.rt.texture;
@@ -544,12 +573,11 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     html.classList.toggle("links-ready", phase.inside && phase.here > 0.97);
     if (!nav) return;
     if (!phase.inside || phase.here < 0.6) { if (placed) { placed = ""; nav.classList.remove("placed"); } return; }
-    const boxes = inner.rects(innerWidth, innerHeight), key = boxes.map((b) => (b ? `${b.x | 0},${b.y | 0},${b.w | 0},${b.h | 0}` : "")).join(";");
+    const boxes = inner.rects(frame.w, frame.h), key = boxes.map((b) => `${b.x | 0},${b.y | 0},${b.w | 0},${b.h | 0}`).join(";");
     if (key === placed) return;
     placed = key;
     nav.querySelectorAll("a").forEach((a, i) => {
       const b = boxes[i];
-      a.hidden = !b;
       if (!b) return;
       a.style.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`;
       a.style.width = `${b.w.toFixed(1)}px`; a.style.height = `${b.h.toFixed(1)}px`;
@@ -557,7 +585,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     nav.classList.add("placed");
   }
   if (nav) {
-    const index = (e) => { const a = e.target.closest("a"); const i = a ? [...nav.querySelectorAll("a")].indexOf(a) : -1; return i < inner.count ? i : -1; };
+    const index = (e) => { const a = e.target.closest("a"); return a ? [...nav.querySelectorAll("a")].indexOf(a) : -1; };
     let row = -1;
     nav.addEventListener("pointerover", (e) => { const i = index(e); if (i >= 0 && i !== row) cue("tick"); row = i; inner.setHover(i); });
     nav.addEventListener("pointerleave", () => { row = -1; inner.setHover(-1); });
@@ -570,7 +598,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     if (seg === "links") dive(p, t, dt, pointer);
     else {
       const q = Math.max(0, p);
-      if (lastQ >= 0) { lastQ = -1; lock.leave(); }
+      if (lastQ >= 0) { lastQ = -1; type("", false); lock.leave(); }
       aim(camera, path.at(q), pointer, 0.045 * hump3(q));
       light(calm ? 1 : band(q, 0.66, 0.95), 0, t, pointer);
       view = { scene, camera };
@@ -584,22 +612,20 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     }
     placeLinks();
     if (phase.inside) return;
-    // the board goes dark with the rest of the room, from here on the screen is the only thing talking
     things.update(t, dt, phase.seg === "links" ? glare.intensity * (1 - lock.uniforms.uLift.value) : glare.intensity, camera.position.z > 0.55 || phase.p > 0.7);
-    let moved = false;
-    const order = Object.values(papers).sort((a, b) => a.order - b.order), under = [...things.solids];
-    order.forEach((item) => {
-      const y = rest(item, under);
+    if (minute() !== shown) { shown = minute(); lock.tick(); things.tick(); }
+    if (!restless && !hand && !lamp.shadow.needsUpdate && sleeve.yaw === sleeve.group.rotation.y) return;
+    restless = false;
+    const under = [...things.solids];
+    Object.values(papers).sort((a, b) => a.order - b.order).forEach((item) => {
+      const y = rest(item, under), g = item.group;
       item.top = y + item.thick; under.push(item);
       item.lift += ((item.held ? 0.03 : 0) - item.lift) * Math.min(1, dt * 14);
-      const g = item.group;
-      if (Math.abs(g.position.x - item.at.x) + Math.abs(g.position.z - item.at.z) + Math.abs(g.position.y - y - item.lift) + Math.abs(g.rotation.y - item.yaw) > 1e-5) moved = true;
+      if (Math.abs(g.position.x - item.at.x) + Math.abs(g.position.z - item.at.z) + Math.abs(g.position.y - y - item.lift) + Math.abs(g.rotation.y - item.yaw) > 1e-5) restless = lamp.shadow.needsUpdate = true;
       g.position.set(item.at.x, y + item.lift, item.at.z);
       g.rotation.y = item.yaw;
     });
-    if (moved) lamp.shadow.needsUpdate = true;
   }
-  // everything rests on what is really under it, so no sheet can cut through another, wherever it is dropped
   function rest(item, under) {
     let y = 0;
     for (const o of under) if (o.group.visible && covers(item, o)) y = Math.max(y, o.top);
@@ -624,5 +650,5 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     lay(was !== narrow || !path);
     plot();
   }
-  return { scene, camera, post, update, resize, setRows: inner.setRows, setDesk, setCover, grab, drag, drop, click, spin: inner.spin, hover: (x, y) => Boolean(pick(x, y)) || (phase.seg === "desk" && Boolean(things.find(x, y))), view: () => view, views: () => [{ scene, camera }, inner], ready: true };
+  return { scene, camera, post, update, resize, setRows: inner.setRows, setDesk, setCover, grab, drag, drop, click, hover: (x, y) => Boolean(pick(x, y)) || (phase.seg === "desk" && Boolean(things.find(x, y))), view: () => view, views: () => [{ scene, camera }, inner], ready: true };
 }

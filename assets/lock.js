@@ -1,15 +1,12 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=21";
 
-// the way in, as parts of the last section of the page. the camera and the inside of the screen read the same marks
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,
-  desk: 0.7, window: [0.625, 0.715], pick: [0.745, 1],
+  desk: 0.68, command: [0.7, 0.765], fly: [0.785, 0.945],
 };
-// in screen heights, from the middle of the glass
 const MOST = 12, FACE = { y: 0.19, r: 0.148 }, WORDS = { w: 1.25, h: 0.3125, y: -0.13 }, LINE = { y: -0.325, half: 0.235, step: 0.0385 };
 
-// how far each point is from the edge of the emblem, negative inside. with this the hole keeps its shape at any size
 function markField() {
   const n = 288, reach = 1.25, c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
   c.width = c.height = n;
@@ -17,7 +14,6 @@ function markField() {
   g.fill(new Path2D(document.getElementById("markPath").getAttribute("d")), "evenodd");
   const ink = g.getImageData(0, 0, n, n).data;
   c.width = c.height = 0;
-  // the soft pixels of the border say where between two pixels the edge really is, without them the cut looks made by hand
   const to = (inside) => {
     const grid = new Float64Array(n * n), f = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
     for (let i = 0; i < n * n; i++) { const a = inside ? 1 - ink[i * 4 + 3] / 255 : ink[i * 4 + 3] / 255; grid[i] = a >= 1 ? 1e9 : a <= 0 ? 0 : Math.max(0, a - 0.5) ** 2; }
@@ -51,18 +47,15 @@ export function createLock({ aspect, frame, lights, blank, press }) {
   const say = (options) => { try { return new Intl.DateTimeFormat("en-GB", { timeZone: zone, ...options }).format(new Date()); } catch { return ""; } };
   const time = () => say({ hour: "2-digit", minute: "2-digit" });
   const W = 1600, H = Math.round(W / aspect);
-  let shown = "";
   const wall = canvasTexture(W, H, (g) => {
-    shown = time();
     g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = "lighter"; g.textBaseline = "alphabetic"; g.textAlign = "center";
     g.fillStyle = "#f00";
-    g.font = tall(H * 0.62, 800); g.save(); g.translate(W / 2, H * 0.515); g.scale(1.14, 1); g.fillText(shown, 0, 0); g.restore();
+    g.font = tall(H * 0.62, 800); g.save(); g.translate(W / 2, H * 0.515); g.scale(1.14, 1); g.fillText(time(), 0, 0); g.restore();
     g.fillStyle = "#0f0"; g.textAlign = "left"; g.font = mono(23, 400);
     g.fillText(`${say({ weekday: "long" })} ${say({ day: "numeric", month: "long" })}`.toLowerCase(), 54, H - 50);
     g.textAlign = "right"; g.fillText("take@room", W - 54, H - 50);
   }, THREE.NoColorSpace);
-  setInterval(() => { if (time() !== shown) wall.userData.redraw(); }, 5000);
   const words = canvasTexture(1024, 256, (g, c, name = "", handle = "") => {
     g.fillStyle = "#000"; g.fillRect(0, 0, 1024, 256);
     g.globalCompositeOperation = "lighter"; g.textBaseline = "alphabetic"; g.textAlign = "center";
@@ -98,7 +91,6 @@ export function createLock({ aspect, frame, lights, blank, press }) {
         return (textureLod(tKey, uv, blur).rgb*2.0*uLit.x + textureLod(tRim, uv, blur).rgb*4.0*uLit.y + textureLod(tCar, uv, blur).rgb*6.0*uLit.z)*0.9;
       }
       float field(vec2 q){ vec2 c = clamp(q, -1.2, 1.2); float far_ = length(q); return mix(texture2D(tMark, c/2.5 + 0.5).r, far_ - 0.72, smoothstep(0.9, 1.2, far_)); }
-      // the screen before anyone gets in: the hour stands behind the car, the rest floats close to the glass
       vec3 screen(vec2 s){
         vec2 deep = s + slope*0.1, back = s + slope*0.15; vec3 col;
         float soft = smoothstep(0.0, 1.0, uLift), px = fwidth(s.y)*0.75;
@@ -119,7 +111,6 @@ export function createLock({ aspect, frame, lights, blank, press }) {
         float gone = 1.0 - smoothstep(0.0, 0.1, uOpen), told = 1.0 - smoothstep(0.35, 0.75, uSend);
         vec3 who = pow(texture2D(tFace, d/(r*2.0) + 0.5).rgb, vec3(mix(2.6, 1.0, uFace)))*uFace*0.92 + vec3(1.0, 0.97, 0.92)*uFlash*1.6;
         col = mix(col, who, smoothstep(px, -px, len - r)*smoothstep(0.0, 0.25, uFace)*gone);
-        // the ring draws itself around the picture and is what spins while the password is checked
         float ring = smoothstep(px*1.3, 0.0, abs(len - r - 0.017) - 0.0012)*step(turn, uFace*1.02);
         float metal = 0.22 + 0.95*pow(0.5 + 0.5*sin(turn*12.566 + slope.x*3.0 + 0.9), 3.0), busy = smoothstep(0.02, 0.2, uSend)*(1.0 - smoothstep(0.9, 1.0, uSend));
         col += ring*gone*(metal*0.75 + busy*2.2*pow(0.5 + 0.5*cos((turn - uSend*2.0 - uTime*0.35)*6.28318), 10.0));
@@ -132,7 +123,6 @@ export function createLock({ aspect, frame, lights, blank, press }) {
         vec2 f = vec2(s.x, s.y - LINE); float sweep = smoothstep(0.0, 0.42, uSend);
         float line = smoothstep(px, 0.0, abs(f.y) - 0.0008)*smoothstep(px, -px, abs(f.x) - HALF*uField);
         col += line*mix(0.34, 1.5, exp(-pow((f.x + HALF - sweep*2.4*HALF)*16.0, 2.0))*step(0.001, uSend))*told*uField;
-        // everything typed folds into one point, and that point is the key
         float fold = smoothstep(0.12, 0.55, uSend), rise = smoothstep(0.5, 1.0, uSend), any_ = 0.0;
         for (int i = 0; i < ${MOST}; i++) {
           float k = uDot[i]; if (k <= 0.0) continue; any_ = max(any_, k);
@@ -151,11 +141,9 @@ export function createLock({ aspect, frame, lights, blank, press }) {
         vec2 s = (vUv - 0.5)*vec2(ASPECT, 1.0); vec3 col;
         if (uOpen <= 0.0) col = screen(s);
         else {
-          // the emblem is cut out of the glass, with a thickness, and behind it there is a room and not a picture
           float size = 0.05 + 4.6*pow(uOpen, 2.7), fat = 1.6*pow(smoothstep(0.6, 1.0, uOpen), 2.0); vec2 mid = FACE*(1.0 - smoothstep(0.05, 0.7, uOpen));
           float d = field((s - mid)/size)*size - fat, e = 0.003 + 0.012*size, px = fwidth(s.y);
           vec2 n = normalize(vec2(field((s - mid + vec2(e, 0.0))/size) - field((s - mid - vec2(e, 0.0))/size), field((s - mid + vec2(0.0, e))/size) - field((s - mid - vec2(0.0, e))/size)) + 1e-5);
-          // chrome again, the same bands the letters have: which way the cut faces says what it reflects
           float faces = dot(n, normalize(vec2(-0.42, 0.9))), edge = 0.1 + 1.1*pow(0.5 + 0.5*sin(faces*4.2 + 0.7), 3.0), lit = smoothstep(0.0, 0.08, uOpen)*(1.0 - smoothstep(0.8, 1.0, uOpen));
           if (d < 0.0) {
             const float DEEP = 0.24; float t = 1.0, a = 0.0;
@@ -174,7 +162,6 @@ export function createLock({ aspect, frame, lights, blank, press }) {
       }`,
   });
 
-  // a different password on each visit, with the pauses of someone who knows it by heart. only its length ever exists
   const count = 8 + Math.floor(Math.random() * 4), marks = [];
   for (let i = 0, at = 0; i < count; i++) { at += 0.55 + Math.random() * (i % 4 === 3 ? 1.5 : 0.7); marks.push(at); }
   const total = marks.at(-1) + 0.6, dots = new Array(MOST).fill(0);
@@ -187,7 +174,6 @@ export function createLock({ aspect, frame, lights, blank, press }) {
     u.uSend.value = still ? 0 : k(AT.send); u.uOpen.value = still ? 0 : k(AT.open);
     u.uFlash.value = still ? 0 : band(q, AT.send[1] - 0.006, AT.send[1]) * (1 - band(q, AT.send[1], AT.send[1] + 0.02));
 
-    // the scroll says how much is typed, but no hand types two letters at once
     const reach = k(AT.type) * total, want = marks.filter((at) => at <= reach).length;
     wait -= dt;
     if (far_ || still) typed = want;
@@ -206,7 +192,7 @@ export function createLock({ aspect, frame, lights, blank, press }) {
     before = q;
   }
   return {
-    material, uniforms: u, update,
+    material, uniforms: u, update, tick: wall.userData.redraw,
     leave() { before = -1; update(0, 0, 0, true); before = -1; },
     setUser(name, handle) { words.userData.redraw(name, handle); },
     setPicture(picture) { portrait.userData.redraw(picture); },

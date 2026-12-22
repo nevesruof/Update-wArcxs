@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=20";
-import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=21";
+import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=21";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 11, SUN = 7.6, SKY = 0.85;
 
@@ -56,7 +56,6 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   const sky = new THREE.HemisphereLight(0xdbe5f3, 0xb9a992, SKY);
   scene.add(sun, sun.target, sky);
 
-  // i keep these openings behind the camera, they only exist to cut the sun before it lands
   const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const shutter = new THREE.Group();
   const Z = 12, throwX = (DIR.x / DIR.z) * (Z - 2.4), throwY = (DIR.y / DIR.z) * (Z - 2.4);
@@ -96,16 +95,13 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   ];
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9b8b4, metalness: 1, roughness: 0.28 });
   const lathe = (r, h, x, y, z, target) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), steel); m.position.set(x, y, z); target.add(m); return m; };
-  // it stands on its long edge the way an opened drive ends up on a bench, and the arm keeps looking for a track
   let arm = null, platter = null;
   function drive(model) {
     model.rotation.x = Math.PI / 2;
     arm = model.getObjectByName("arm"); platter = model.getObjectByName("platter");
-    // the baked shade belongs to a disc that stands still, on a mirror that spins it would go round with it
     platter.traverse((o) => { if (o.isMesh && o.material.name === "mirror") { o.material.aoMap = null; o.material.roughness = 0.07; } });
     return fit(model, 2.75, "x");
   }
-  // the wheel comes out of the car that closes the shelf, so it costs no download and it is the same part to the last screw
   let wheel = null;
   const HUB = V3(0.288, 0.677, 0.259), RAKE = 0.206;
   function steering(source) {

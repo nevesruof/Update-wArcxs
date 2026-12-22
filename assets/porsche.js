@@ -1,19 +1,17 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
-import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
+import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=21";
 
 export const LENGTH = 4.57;
-// the garage opens on this shot and the shelf ends on it, that is what hides the change of scale
 export const PROFILE = { pos: [7.8, 0.92, 0.15], look: [0, 0.7, 0.05], fov: 31 };
 
 let job = null, bytes = null;
 const carFile = () => document.querySelector('meta[name="take-car"]')?.content || "car.glb";
 
-// the download can start long before anyone needs the car, unpacking it waits for a calm moment
 export const fetchPorsche = () => (bytes ||= loadBytes(asset(carFile())).catch(() => null));
 
-// i flatten the car into plain meshes that sit in metres, nose towards +z, so every part can move on its own
 async function open() {
   const model = await loadModel(asset(carFile()), fetchPorsche());
+  bytes = Promise.resolve(null);
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model), size = box.getSize(V3());
   const k = LENGTH / Math.max(size.x, size.z), c = box.getCenter(V3());
@@ -36,7 +34,6 @@ function dress(m) {
   if (m.userData.dressed) return;
   m.userData.dressed = true;
   if (m.name === "EXT_Carpaint_Inst") {
-    // the file puts a carbon weave under the paint and it only turns into noise at this size
     m.map = m.normalMap = null;
     m.color.setRGB(0.25, 0.257, 0.267);
     m.metalness = 0.72; m.roughness = 0.34;

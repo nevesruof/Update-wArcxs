@@ -1,6 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=20";
+import * as THREE from "./vendor/three-r170.js?v=21";
 
-// steps from the edge to the ridge, close together where the metal turns fast
 const STEPS = [0, 0.004, 0.018, 0.05, 0.11, 0.21, 0.36, 0.56, 0.78], RISE = 0.36 * Math.SQRT1_2, BACK = 0.6;
 
 function point([ax, ay, bx, by, cx, cy, dx, dy], t) {
@@ -10,12 +9,10 @@ function point([ax, ay, bx, by, cx, cy, dx, dy], t) {
 const sample = (s, n) => Array.from({ length: n }, (_, i) => point(s, 0.5 - 0.5 * Math.cos((i / (n - 1)) * Math.PI)));
 const long = ([ax, ay, bx, by, cx, cy, dx, dy]) => Math.hypot(bx - ax, by - ay) + Math.hypot(cx - bx, cy - by) + Math.hypot(dx - cx, dy - cy);
 
-// loops of curves with the metal on their right, turned into a solid with an edge, a flank and a ridge
 function cut(loops) {
   const all = loops.flat(), edge = all.flatMap((s) => sample(s, Math.ceil(long(s) / 0.007) + 6)), tips = [], pos = [], nor = [], ind = [];
   const corner = (a, b) => { const p = point(a, 1), q = point(b, 0); return Math.atan2(p.nx * q.ny - p.ny * q.nx, p.nx * q.nx + p.ny * q.ny); };
   for (const loop of loops) loop.forEach((s, i) => { if (corner(loop.at(i - 1), s) < -0.5) tips.push(s); });
-  // the ridge is where the biggest circle that touches this point also touches another one
   const ridge = (p) => {
     let m = 1.5 * Math.min(...tips.map(([x, y]) => Math.hypot(p.x - x, p.y - y))), other = null;
     for (const q of edge) {
@@ -40,7 +37,6 @@ function cut(loops) {
   }
   const follow = (s) => {
     let row = sample(s, Math.ceil(long(s) / 0.022) + 4).map(ridge);
-    // where three ridges meet, or a tight curve opens up, the line needs more points or the two sides stop touching
     for (let k = 0; k < 4; k++) row = row.flatMap((p, j) => {
       const a = row[j - 1], c = row[j + 1];
       if (!a || !c || p.m < 0.01) return [p];
@@ -51,10 +47,8 @@ function cut(loops) {
   };
   for (const loop of loops) {
     const rows = loop.map(follow), turns = loop.map((s, i) => corner(loop.at(i - 1), s));
-    // curves that follow one another share the point where they meet
     rows.forEach((row, i) => { if (Math.abs(turns[i]) < 0.3) row[0] = rows.at(i - 1).at(-1); });
     rows.forEach(sew);
-    // an inner corner has no width on the edge but the metal opens like a fan from it
     loop.forEach((s, i) => {
       if (turns[i] < 0.3) return;
       const n = Math.ceil(turns[i] / 0.05) + 1, p = point(loop.at(i - 1), 1);
@@ -68,7 +62,6 @@ function cut(loops) {
   return g;
 }
 
-// the pieces are the same paths the header draws, a hundred units tall and with y pointing down
 export const cutPath = (id) => cut(document.getElementById(id).getAttribute("d").split("Z").filter(Boolean).map((part) => {
   const n = part.match(/-?[\d.]+/g).map((v, i) => (Number(v) / 100) * (i % 2 ? -1 : 1)), out = [];
   for (let i = 0; i + 7 < n.length; i += 6) out.push(n.slice(i, i + 8));
