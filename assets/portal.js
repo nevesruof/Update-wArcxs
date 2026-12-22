@@ -1,5 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { Reflector } from "./vendor/three-r170.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { Reflector } from "./vendor/three-r170.js?v=19";
+import { canvasTexture, mono, shape, wallPicture } from "./kit.js?v=19";
 
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
@@ -9,26 +10,6 @@ const BRAND = '"Michroma", "Geist", system-ui, sans-serif';
 export const CMD = "cd ./links";
 const TERM = { x: 44, header: 62, first: 112, step: 44, font: `500 30px ${MONO}` };
 const promptBase = (n) => TERM.first + n * TERM.step + 10;
-
-export function drawTerminal(g, c, links, hover = -1, typed = "") {
-  g.fillStyle = "#07090b";
-  g.fillRect(0, 0, c.width, c.height);
-  g.font = TERM.font;
-  g.textBaseline = "alphabetic";
-  g.fillStyle = "#7d868e";
-  g.fillText("take@room:~$ ls ./links", TERM.x, TERM.header);
-  links.forEach((l, i) => {
-    const y = TERM.first + i * TERM.step;
-    if (i === hover) { g.fillStyle = "#f1f3f4"; g.fillRect(36, y - 30, 600, 40); g.fillStyle = "#050505"; } else g.fillStyle = "#e8ecee";
-    g.fillText(`  ${l.label.padEnd(14, " ")} ↗`, TERM.x, y);
-  });
-  g.fillStyle = "#ff5a1f";
-  g.fillText(`take@room:~$ ${typed}${typed.length < CMD.length ? "_" : ""}`, TERM.x, promptBase(links.length));
-}
-export function terminalLine(links, yPx) {
-  const i = Math.round((yPx - (TERM.first - 10)) / TERM.step);
-  return i >= 0 && i < links.length ? i : -1;
-}
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const sm = (t) => t * t * (3 - 2 * t);
@@ -135,10 +116,81 @@ export function createLinks({ lite, calm }) {
   let hover = -1;
   let finalCam = { pos: new THREE.Vector3(0, 2.6, -7), look: new THREE.Vector3(0, 2.3, ZL), fov: 36 };
 
-  const termBg = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w * K, GLASS.h * K), new THREE.MeshBasicMaterial({ color: new THREE.Color("#07090b").multiplyScalar(1.3), transparent: true, depthWrite: false }));
-  termBg.position.z = -0.03;
-  termBg.renderOrder = -1;
-  scene.add(termBg);
+  // the desktop is made of things that exist: the client, the song of the moment, the car, and a terminal that knows the way out
+  const DESK = {
+    wide: { term: [-0.2, 0.55, -11.6, 7.1, 0], skell: [-5.5, 1.95, -14.8, 6.3, 0.2], garage: [5.7, -0.55, -14.2, 5.4, -0.2], song: [4.9, 3.45, -16.8, 3.3, -0.16], bar: [0, -2.02, -10.6, 12.4, 0] },
+    tall: { term: [0, 0.35, -12, 4.95, 0], skell: [-0.5, 3.0, -14.6, 5.3, 0.12], garage: [0.75, -1.35, -13.4, 3.7, -0.12], song: [1.35, 5.6, -16.6, 3.1, -0.14], bar: [0, -2.06, -11.2, 4.75, 0] },
+  };
+  const spot = (name) => DESK[narrow ? "tall" : "wide"][name];
+  const seen = [];
+  function pane(name, { ratio = 1, to = "" } = {}) {
+    const group = new THREE.Group(), u = { tMap: { value: null }, uOpen: { value: 0 }, uTex: { value: 1 }, uShape: { value: 1 / ratio }, uGain: { value: 1 }, uFill: { value: 0 }, uPart: { value: new THREE.Vector2(0, 1) } };
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: u, transparent: true,
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }",
+      fragmentShader: `
+        uniform sampler2D tMap; uniform vec2 uPart; uniform float uOpen, uTex, uShape, uGain, uFill; varying vec2 vUv;
+        void main(){
+          vec2 s = uShape > uTex ? vec2(1.0, uTex/uShape) : vec2(uShape/uTex, 1.0), at = (vUv - 0.5)*s*0.996 + 0.5;
+          vec2 e = min(vUv, 1.0 - vUv)/max(fwidth(vUv), 1e-6); float line = min(e.x, e.y); line = smoothstep(0.3, 1.0, line)*(1.0 - smoothstep(1.4, 2.4, line));
+          vec3 col = mix(vec3(0.0052, 0.006, 0.0068), texture2D(tMap, vec2(uPart.x + at.x*uPart.y, at.y)).rgb*uGain, uFill);
+          gl_FragColor = vec4(mix(col, vec3(0.3, 0.315, 0.33), line*0.75) + vec3(0.014, 0.0155, 0.017)*pow(clamp(vUv.y, 0.0, 1.0), 6.0), smoothstep(0.0, 0.3, uOpen));
+        }`,
+    }));
+    const it = { name, group, face, u, ratio, to, open: 0, from: seen.length, label: "", tag: null, map: null };
+    it.map = canvasTexture(1024, 44, (g) => {
+      if (!it.label) return;
+      g.font = mono(27); g.fillStyle = "#b4b8ba"; g.textBaseline = "alphabetic";
+      const most = (spot(name)[3] / TAG) * 1024; let t = it.label;
+      while (t.length > 4 && g.measureText(t).width > most) t = `${t.replace("…", "").slice(0, -1).trimEnd()}…`;
+      g.fillText(t, 1, 31);
+    });
+    it.tag = new THREE.Mesh(new THREE.PlaneGeometry(TAG, (TAG * 44) / 1024), new THREE.MeshBasicMaterial({ map: it.map, transparent: true, depthWrite: false }));
+    group.add(face, it.tag); group.visible = false; scene.add(group);
+    seen.push(it);
+    return it;
+  }
+  const TAG = 7;
+  const name = (it, label) => { if (it.label === label) return; it.label = label; it.map.userData.redraw(); };
+  const term = pane("term", { ratio: GLASS.h / GLASS.w }), bar = pane("bar"), panes = { skell: pane("skell", { ratio: 9 / 16, to: "#skell" }), garage: pane("garage", { ratio: 9 / 16, to: "#garage" }), song: pane("song", { to: "#listening" }) };
+  const profile = window.takeProfile || {}, hour = () => { try { return new Intl.DateTimeFormat("en-GB", { timeZone: profile.timezone, hour: "2-digit", minute: "2-digit" }).format(new Date()); } catch { return ""; } };
+  const barMap = canvasTexture(1984, 72, (g, c) => {
+    const w = narrow ? 700 : 1984; g.setTransform(1984 / w, 0, 0, 1, 0, 0);
+    g.fillStyle = "#08090a"; g.fillRect(0, 0, w, c.height);
+    g.save(); g.translate(40, 36); g.scale(0.17, 0.17); g.fillStyle = "#f0efec"; g.fill(new Path2D(document.getElementById("markPath").getAttribute("d")), "evenodd"); g.restore();
+    g.font = mono(24); g.textBaseline = "alphabetic"; g.fillStyle = "#8a8f93";
+    let x = 88;
+    for (const label of narrow ? ["take@room"] : ["terminal", ...Object.values(panes).map((it) => it.label.slice(0, 30))]) if (label) { g.fillText(label, x, 45); x += g.measureText(label).width + 44; }
+    g.textAlign = "right"; g.fillStyle = "#f0efec"; g.fillText(hour(), w - 28, 45);
+  });
+  setInterval(() => barMap.userData.redraw(), 20000);
+  bar.u.tMap.value = barMap; bar.u.uFill.value = 1;
+  function fill(it, texture, gain = 1) { it.u.tMap.value = texture; it.u.uTex.value = shape(texture); it.u.uGain.value = gain; it.u.uFill.value = 1; }
+  name(panes.skell, profile.project?.name.toLowerCase() || "skell"); name(panes.garage, "garage");
+  wallPicture("world-1.webp").then((t) => t && fill(panes.skell, t, 0.9));
+  function setCar(texture, [from, width]) { fill(panes.garage, texture, 1.9); panes.garage.u.uTex.value *= width; panes.garage.u.uPart.value.set(from, width); }
+  function setSong(texture, title) { if (texture) fill(panes.song, texture, 0.95); name(panes.song, texture ? title : ""); barMap.userData.redraw(); }
+  function openPanes(open, close) {
+    for (const it of seen) {
+      const [x, y, z, w, turn] = spot(it.name), k = sm(clamp01(open * 1.6 - it.from * 0.14)) * (1 - sm(clamp01(close * (it === term ? 5 : 2.4) - it.from * 0.1)));
+      it.open = k; it.u.uOpen.value = k;
+      it.group.visible = k > 0.002 && (it !== panes.song || Boolean(it.label));
+      if (!it.group.visible) continue;
+      if (it === bar) it.ratio = narrow ? 72 / 700 : 72 / 1984;
+      const h = w * it.ratio;
+      it.u.uShape.value = 1 / it.ratio; if (it === bar) it.u.uTex.value = 1 / it.ratio;
+      it.group.position.set(x, y, z); it.group.rotation.y = turn;
+      // a window opens from its top edge, where its name is
+      it.face.scale.set(w * (0.96 + 0.04 * k), h * k, 1); it.face.position.y = (h * (1 - k)) / 2;
+      it.tag.position.set((TAG - w) / 2, h / 2 + 0.16, 0.01); it.tag.material.opacity = k;
+    }
+  }
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pick(x, y) {
+    ray.setFromCamera(ndc.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    const hit = ray.intersectObjects(seen.filter((it) => it.open > 0.9 && it.group.visible).map((it) => it.face), false)[0];
+    return hit ? seen.find((it) => it.face === hit.object).to : "";
+  }
 
   let floor;
   if (!lite) {
@@ -243,6 +295,8 @@ export function createLinks({ lite, calm }) {
   }
   const flatH = (SLICE.h / GLASS.ch) * GLASS.h * K;
   const flatW = GLASS.w * K;
+  // every line starts flat inside the terminal, so its size and place come from that window
+  const inWindow = () => spot("term")[3] / (GLASS.w * K);
   const flatY = (baseline) => (0.5 - (baseline - SLICE.base + SLICE.h / 2) / GLASS.ch) * GLASS.h * K;
 
   const flatGeo = new THREE.PlaneGeometry(1, 1);
@@ -359,7 +413,7 @@ export function createLinks({ lite, calm }) {
   function layout(isNarrow, aspect) {
     const changed = isNarrow !== narrow;
     narrow = isNarrow;
-    if (changed) lines.forEach(drawFull);
+    if (changed) { lines.forEach(drawFull); barMap.userData.redraw(); seen.forEach((it) => it.map.userData.redraw()); }
     const spec = rowSpec();
     const heights = lines.map((l) => (l.kind === "row" ? spec.h : spec.small));
     const gap = narrow ? 0.34 : 0.3;
@@ -379,7 +433,7 @@ export function createLinks({ lite, calm }) {
       l.size.set(w, hgt);
       l.finalPos.set(0, y + hgt / 2, ZL);
       const base = l.kind === "header" ? TERM.header : l.kind === "prompt" ? promptBase(rows.length) : TERM.first + l.index * TERM.step;
-      l.flatPos.set(0, flatY(base), -0.02);
+      l.flatPos.set(0, spot("term")[1] + flatY(base) * inWindow(), spot("term")[2] + 0.02);
       l.mesh.material.uniforms.uR.value = l.mirror.material.uniforms.uR.value = R;
     });
     const mid = (yTop + y) / 2;
@@ -389,14 +443,13 @@ export function createLinks({ lite, calm }) {
   }
 
   const tmp = new THREE.Vector3();
-  function pose({ reveal, space, here, t, dt }) {
-    termBg.material.opacity = 1 - sm(clamp01(space));
-    termBg.visible = termBg.material.opacity > 0.002;
+  function pose({ open, reveal, space, here, t, dt }) {
+    openPanes(open, reveal);
     const n = lines.length;
     lines.forEach((l, i) => {
       const k = ease(clamp01((reveal * (1 + n * 0.06) - i * 0.06)));
       const gFlat = flatH / l.size.y;
-      const s = THREE.MathUtils.lerp(gFlat, 1, k);
+      const s = THREE.MathUtils.lerp(gFlat * inWindow(), 1, k);
       tmp.lerpVectors(l.flatPos, l.finalPos, k);
       tmp.z -= Math.sin(k * Math.PI) * 6;
       tmp.y += Math.sin(k * Math.PI) * 0.6 * (i / n - 0.5);
@@ -405,7 +458,7 @@ export function createLinks({ lite, calm }) {
       l.group.scale.setScalar(s);
       l.flat.scale.set(flatW / gFlat, flatH / gFlat, 1);
       l.mesh.scale.set(l.size.x, l.size.y, 1);
-      const fo = 1 - sm(clamp01((k - 0.03) / 0.12));
+      const fo = (1 - sm(clamp01((k - 0.03) / 0.12))) * sm(clamp01(term.open * 3 - 2));
       l.flat.material.opacity = fo;
       l.flat.visible = fo > 0.002;
       const fu = sm(clamp01((k - 0.1) / 0.22));
@@ -488,5 +541,5 @@ export function createLinks({ lite, calm }) {
     if (floor.getRenderTarget) floor.getRenderTarget().setSize(Math.round(w * pr * 0.5), Math.round(h * pr * 0.5));
     layout(w / h < 0.9, w / h);
   }
-  return { scene, camera, rt, pose, setRows, setTyped, setHover, rects, resize, get final() { return finalCam; }, get count() { return rows.length; } };
+  return { scene, camera, rt, pose, pick, setCar, setSong, setRows, setTyped, setHover, rects, resize, get final() { return finalCam; }, get count() { return rows.length; } };
 }

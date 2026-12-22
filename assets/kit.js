@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=19";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -109,7 +109,7 @@ function createDecoder() {
     tasks.clear();
   }
   try {
-    worker = new Worker(new URL("./mesh-worker.js?v=18", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=19", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const task = tasks.get(id);
       if (!task) return;
@@ -165,6 +165,15 @@ const library = new Map();
 export function sharedModel(name) {
   if (!library.has(name)) library.set(name, loadModel(modelUrl(name)).catch((error) => { library.delete(name); throw error; }));
   return library.get(name);
+}
+const walls = new Map();
+// the pictures on the wall of skell. the games start from the last one, so both rooms have to hold the same texture
+export function wallPicture(file, space = THREE.SRGBColorSpace) {
+  if (!walls.has(file)) walls.set(file, new THREE.TextureLoader().loadAsync(asset(`skell/${file}`)).then((t) => {
+    t.colorSpace = space; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8;
+    return t;
+  }).catch(() => { walls.delete(file); return null; }));
+  return walls.get(file);
 }
 export function fit(model, size, axis = "y") {
   const box = new THREE.Box3().setFromObject(model), s = box.getSize(V3());
@@ -319,4 +328,5 @@ export function lift(texture) {
     return clamp(Math.log(0.4) / Math.log(Math.max(0.02, tones[tones.length >> 1])), 0.62, 1);
   } catch { return 1; }
 }
-export const shape = (texture) => (texture?.image ? texture.image.width / texture.image.height : 16 / 9);
+// a canvas i already emptied has no size left, it only remembers the one it was drawn at
+export const shape = (texture) => { const at = texture?.userData?.w ? { width: texture.userData.w, height: texture.userData.h } : texture?.image; return at?.width ? at.width / at.height : 16 / 9; };

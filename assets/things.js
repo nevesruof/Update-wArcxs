@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text } from "./kit.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text } from "./kit.js?v=19";
 
 // x, z and turn of each thing. the phone needs its own table, it sees a tall slice of the room
 const LEFT = {

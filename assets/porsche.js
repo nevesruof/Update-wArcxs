@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=19";
 
 export const LENGTH = 4.57;
 // the garage opens on this shot and the shelf ends on it, that is what hides the change of scale

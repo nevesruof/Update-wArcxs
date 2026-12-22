@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=18";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=18";
-import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=18";
-import { createHall } from "./hall.js?v=18";
+import * as THREE from "./vendor/three-r170.js?v=19";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=19";
+import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=19";
+import { createHall } from "./hall.js?v=19";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -88,14 +88,17 @@ class Director extends Pass {
     this.b = new THREE.WebGLRenderTarget(1, 1, options);
     this.shot = { a: null, b: null, mode: 0, k: 0 };
     this.uniforms = {
-      tA: { value: this.a.texture }, tB: { value: this.b.texture }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 },
+      tA: { value: this.a.texture }, tB: { value: this.b.texture }, tStill: { value: blank }, uWipe: { value: 1 }, uUp: { value: 1 }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
-      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      vertexShader: "varying vec2 vAt; void main(){ vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `
-        uniform sampler2D tA, tB; uniform int uMode; uniform float uK, uAspect, uAt; varying vec2 vUv;
+        uniform sampler2D tA, tB, tStill; uniform int uMode; uniform float uK, uAspect, uAt, uWipe, uUp; varying vec2 vAt;
         void main(){
+          // the menu changes rooms like pages: the next one slides over a still of the last, and both move a little slower than the edge
+          float edge = uUp > 0.0 ? vAt.y - uWipe : 1.0 - vAt.y - uWipe; bool old = edge > 0.0;
+          vec2 vUv = vAt; vUv.y += old ? -uUp*uWipe*0.35 : uUp*(1.0 - uWipe)*0.35;
           vec3 col;
           if (uMode == 0) col = texture2D(tA, vUv).rgb;
           else if (uMode == 1) col = texture2D(tB, vUv).rgb;
@@ -115,6 +118,7 @@ class Director extends Pass {
             vec3 hot = mix(red*2.2, texture2D(tB, vUv).rgb, smoothstep(0.02, 0.32, uK));
             col = d < half_ ? mix(texture2D(tA, vUv).rgb, hot, ends) : texture2D(tA, vUv).rgb*(1.0 - smoothstep(0.0, 0.25, uK)) + red*glow*ends*0.9;
           }
+          if (old) col = texture2D(tStill, clamp(vUv, 0.0, 1.0)).rgb*(1.0 - 0.6*uWipe);
           // one bad pixel is enough for the bloom to turn the whole frame black
           if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
           col = min(col, vec3(14.0));
@@ -122,7 +126,16 @@ class Director extends Pass {
         }`,
     }));
   }
-  setSize(w, h) { this.a.setSize(w, h); this.b.setSize(w, h); }
+  setSize(w, h) { this.a.setSize(w, h); this.b.setSize(w, h); this.still?.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); }
+  // the small frame of the menu never shows more than half the pixels, so half of them is all i keep
+  hold(r) {
+    this.still ||= new THREE.WebGLRenderTarget(Math.ceil(this.a.width / 2), Math.ceil(this.a.height / 2), { type: THREE.HalfFloatType, depthBuffer: false });
+    this.uniforms.tStill.value = blank; this.uniforms.uWipe.value = 1;
+    r.setRenderTarget(this.still);
+    this.quad.render(r);
+    r.setRenderTarget(null);
+    this.uniforms.tStill.value = this.still.texture;
+  }
   render(r, write) {
     const { a, b, mode, k } = this.shot;
     clock.frame++;
@@ -207,12 +220,13 @@ const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const makers = {
-  skell: () => import("./skell.js?v=18").then((m) => m.createSkell(shared)),
-  games: () => import("./games.js?v=18").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=18").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=18").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=18").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=19").then((m) => m.createSkell(shared)),
+  games: () => import("./games.js?v=19").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=19").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=19").then((m) => m.createGarage(shared)),
+  desk: () => import("./desk.js?v=19").then((m) => m.createDesk(shared)),
 };
+const roomOf = (name) => ({ kv: "hall", listening: "hall", links: "desk" })[name] || name;
 const jobs = new Map();
 function room(name) {
   if (rooms[name]) return Promise.resolve(rooms[name]);
@@ -232,7 +246,7 @@ function feed(name) {
   const it = rooms[name];
   if (!it) return;
   if (name === "skell" && lists.skell.length) it.setCaptures(lists.skell);
-  if (name === "games") { if (lists.skell.length) it.setDoor(lists.skell.at(-1)); if (lists.playing.length) it.setGames(lists.playing); }
+  if (name === "games") { if (lists.skell.length) it.setLast(lists.skell.at(-1)); if (lists.playing.length) it.setGames(lists.playing); }
   if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(hall.cover); }
 }
 async function warm(made) {
@@ -242,8 +256,9 @@ async function warm(made) {
 const FADE = 2, SLIT = 3, LINE = 4;
 const plan = {
   kv: (p) => ({ a: p > 0.5 && rooms.skell ? ["skell", "skell", band(p, 0.5, 1) - 1] : ["hall", "kv", p] }),
-  skell: (p) => ({ a: ["skell", "skell", p], b: p > 0.978 ? ["games", "games", 0] : null, mode: FADE, k: band(p, 0.98, 0.998) }),
-  games: (p) => ({ a: ["games", "games", p], b: p > 0.9 ? ["objects", "objects", band(p, 0.9, 1) - 1] : null, mode: SLIT, k: band(p, 0.905, 1) }),
+  // both rooms show the same wall from the same place here, so this cut needs nothing to hide it
+  skell: (p) => ({ a: p > 0.976 && rooms.games?.ready ? ["games", "games", 0] : ["skell", "skell", p] }),
+  games: (p) => { const out = rooms.games?.out(p) || 0; return { a: ["games", "games", p], b: out > 0.286 ? ["objects", "objects", band(out, 0.286, 1) - 1] : null, mode: SLIT, k: band(out, 0.32, 1) }; },
   objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
   garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["hall", "cover", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
   listening: (p) => ({ a: ["hall", "cover", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
@@ -280,11 +295,11 @@ function show(flow, t, dt) {
   lens.uniforms.uFade.value = a || b ? blend("fade") : 1;
   lens.uniforms.uTime.value = t % 100;
   lens.uniforms.uPulse.value.set(hall.pulse.x, hall.pulse.y, hall.pulse.r, a === hall && flow.name === "kv" ? hall.pulse.a : 0);
-  if (flow.name !== segment) {
-    segment = flow.name;
-    html.dataset.room = segment;
-    if (S.ignited) quiet().then(() => [shot.a[0], ...(ahead[segment] || [])].forEach(room));
-  }
+}
+function arrive(name) {
+  segment = html.dataset.room = name;
+  if (name !== "links") html.classList.remove("links-ready");
+  if (S.ignited) quiet().then(() => [roomOf(name), ...(ahead[name] || [])].forEach(room));
 }
 function viewOf(it) { return it.view ? it.view() : it; }
 
@@ -320,6 +335,25 @@ function pace(dt, now) {
   resize();
 }
 
+// the menu can put another room in front of the page without moving it
+const ORDER = Object.keys(plan), WIPE = 620, look = { name: null, p: 0, ask: 0, at: -1e9 };
+async function peek(name, p = 0) {
+  const ask = ++look.ask;
+  if (name) {
+    const made = await room(roomOf(name));
+    for (let i = 0; i < 180 && made?.ready === false; i++) await nextFrame();
+    if (ask !== look.ask) return;
+  }
+  const from = look.name ? { ...look } : at(), to = name ? { name, p } : at();
+  Object.assign(look, { name, p });
+  // once the page has gone to where the picture was standing, both are the same view and there is nothing to change
+  if (from.name === to.name && Math.abs(from.p - to.p) < 0.01) return;
+  director.hold(renderer);
+  director.uniforms.uUp.value = ORDER.indexOf(to.name) < ORDER.indexOf(from.name) ? -1 : 1;
+  look.at = performance.now();
+  if (!calm) while (performance.now() - look.at < WIPE && ask === look.ask) await nextFrame();
+}
+
 let last = performance.now(), frameId = 0;
 function frame(now) {
   if (document.hidden) return;
@@ -328,8 +362,10 @@ function frame(now) {
   last = now;
   pointer.x += (pointer.tx - pointer.x) * 0.06;
   pointer.y += (pointer.ty - pointer.y) * 0.06;
-  const flow = window.takeScroll || { name: "kv", p: 0, y: 0 };
-  show(flow, now / 1000, dt);
+  const flow = at(), wipe = calm ? 1 : band(now - look.at, 0, WIPE);
+  director.uniforms.uWipe.value = 1 - Math.pow(1 - wipe, 3.2);
+  show(look.name ? look : flow, now / 1000, dt);
+  if (flow.name !== segment) arrive(flow.name);
   composer.render(dt);
   pace(dt, now);
 }
@@ -381,14 +417,14 @@ addEventListener("pointerup", (e) => {
   html.classList.remove("dragging");
   if (!click) return;
   if (at().name === "kv") hall.touch(e.clientX, e.clientY);
-  else rooms[{ skell: "skell", desk: "desk" }[at().name]]?.click?.(e.clientX, e.clientY);
+  else rooms[{ skell: "skell", desk: "desk", links: "desk" }[at().name]]?.click?.(e.clientX, e.clientY);
 });
 let hoverFrame = 0;
 addEventListener("pointermove", (e) => {
   if (coarse || hoverFrame) return;
   hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0;
-    const it = rooms[{ skell: "skell", desk: "desk" }[at().name]];
+    const it = rooms[{ skell: "skell", desk: "desk", links: "desk" }[at().name]];
     html.classList.toggle("pointing", Boolean(it?.hover?.(e.clientX, e.clientY)));
   });
 }, { passive: true });
@@ -403,6 +439,7 @@ const api = {
   skell: (items) => fill("skell", items),
   playing: (items) => fill("playing", items),
   listening: (items) => fill("listening", items),
+  peek,
   contact(rows) { extras.rows = rows; rooms.desk?.setRows(rows); },
   desk(data) { extras.desk = data; rooms.desk?.setDesk(data); },
 };
@@ -418,7 +455,7 @@ async function boot() {
   html.classList.add("stage-on");
   frameId = requestAnimationFrame(frame);
   // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=18");
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=19");
   fetchPorsche();
   await quiet();
   await room("skell");
