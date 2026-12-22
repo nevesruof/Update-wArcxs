@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=16";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=16";
-import { band, clock, FONT, cue } from "./kit.js?v=16";
-import { createHall } from "./hall.js?v=16";
+import * as THREE from "./vendor/three-r170.js?v=17";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=17";
+import { band, clock, FONT } from "./kit.js?v=17";
+import { createHall } from "./hall.js?v=17";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -181,7 +181,8 @@ composer.addPass(lens);
 composer.addPass(new OutputPass());
 
 const nextFrame = () => new Promise(requestAnimationFrame);
-const quiet = async () => { while (hall.igniting) await nextFrame(); };
+// nothing heavy may land on top of the wave, unless the visitor already jumped to another room
+const quiet = async () => { while (hall.igniting && at().name === "kv") await nextFrame(); };
 // i compile against the buffer the rooms really draw into: three keys its programs by it, and a wrong guess compiles twice
 async function prepare(object, camera, scene = null) {
   await quiet();
@@ -190,7 +191,7 @@ async function prepare(object, camera, scene = null) {
     if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; }
     for (const m of [].concat(o.material || [])) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) textures.add(v);
   });
-  let pending = [];
+  let pending;
   try { renderer.setRenderTarget(director.b); pending = [...renderer.compile(object, camera, scene)]; }
   finally { hidden.forEach((o) => { o.visible = false; }); renderer.setRenderTarget(prev); }
   // three's compileAsync never answers if a material is disposed halfway, and the captures do that when the list changes
@@ -209,11 +210,11 @@ const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const makers = {
-  skell: () => import("./skell.js?v=16").then((m) => m.createSkell(shared)),
-  games: () => import("./games.js?v=16").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=16").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=16").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=16").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=17").then((m) => m.createSkell(shared)),
+  games: () => import("./games.js?v=17").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=17").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=17").then((m) => m.createGarage(shared)),
+  desk: () => import("./desk.js?v=17").then((m) => m.createDesk(shared)),
 };
 const jobs = new Map();
 function room(name) {
@@ -285,7 +286,7 @@ function show(flow, t, dt) {
   if (flow.name !== segment) {
     segment = flow.name;
     html.dataset.room = segment;
-    if (S.ignited) [shot.a[0], ...(ahead[segment] || [])].forEach(room);
+    if (S.ignited) quiet().then(() => [shot.a[0], ...(ahead[segment] || [])].forEach(room));
   }
 }
 function viewOf(it) { return it.view ? it.view() : it; }
@@ -410,10 +411,14 @@ async function boot() {
   html.classList.add("stage-on");
   frameId = requestAnimationFrame(frame);
   // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=16");
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=17");
   fetchPorsche();
+  await quiet();
   await room("skell");
   await quiet();
-  loadPorsche().then(() => quiet()).then(() => room("garage")).then(() => room("games"));
+  await loadPorsche().catch(() => {});
+  await quiet();
+  await room("games");
+  room("garage");
 }
 boot();

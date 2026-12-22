@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=16";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=16";
+import * as THREE from "./vendor/three-r170.js?v=17";
+import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=17";
 
 const START = 0.12, SPAN = 0.74, TURN = 0.862;
 const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }";
