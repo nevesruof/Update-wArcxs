@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=21";
-import { asset, loadBytes } from "./kit.js?v=21";
-import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=21";
+import * as THREE from "./vendor/three-r170.js?v=22";
+import { COVER, asset, loadBytes } from "./kit.js?v=22";
+import { FLOOR_Y, FRAME, R, ROWH, SPLIT, TW } from "./hall.js?v=22";
 
 export const BLOCK = { w: TW / 2, h: ROWH / 4 };
 const ROWS = Math.round(FRAME.h / BLOCK.h), MOST = 104;
@@ -91,7 +91,7 @@ export function createBlocks({ renderer, hall, blank, lite }) {
       uniform sampler2D tMap; uniform samplerCube tEnv; uniform float uAspect, uTex, uLift, uGain; uniform vec3 uSun;
       varying vec2 vCell, vScreen, vLean; varying vec3 vFace, vN, vW; varying float vK, vShade, vOut, vOn, vRoll;
       ${HEIGHT}
-      vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }
+      ${COVER}
       float reached(vec2 at, float h, vec3 l){
         vec2 step_ = l.xy/max(length(l.xy), 0.001); float climb = l.z/max(length(l.xy), 0.001), lit = 1.0;
         for (int i = 1; i <= ${lite ? 6 : 9}; i++) {

@@ -50,7 +50,7 @@ node scripts/vendor.mjs
 Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro salta de las letras grandes al logo del encabezado. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
 
 ## El bot
-La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen (`api/game-art.js`).
+La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen.
 
 Si el bot no responde, las rutas contestan `success: false`, la página deja de decir que estás en línea y vuelve a preguntar cada minuto. Las canciones siguen llegando de Stats.fm.
 
@@ -58,11 +58,20 @@ Si el bot no responde, las rutas contestan `success: false`, la página deja de 
 | --- | --- |
 | `ACTIVITY_BOT_URL` | Dirección del bot, si cambia de hosting |
 | `ACTIVITY_BOT_TOKEN` | La misma clave que `API_TOKEN` en el bot |
-| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Imágenes de los juegos. Sin ellas se usa Steam |
+| `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Portadas de los juegos. Solo existen en producción: en una vista previa se usan PlayStation, Steam o Discord |
 | `YOUTUBE_API_KEY` | Reproductor. Sin ella se lee la página de resultados de YouTube |
 | `YOUTUBE_SCRAPE_FALLBACK` | Con `off` no se lee esa página |
 
 Al publicar cambios en los módulos, sube `?v=` en los imports, en `index.html` y en `sw.js`, y también `VERSION` en `sw.js`.
+
+## Portadas de los juegos
+`api/game-art.js` devuelve dos imágenes por juego: `cover`, la portada vertical, para el teléfono, y `wide`, el arte oficial horizontal, para pantallas anchas. La página elige según la forma de la ventana y cambia al girar el teléfono.
+
+- `lib/igdb.js` habla con IGDB: guarda el token, lo renueva si caduca y reintenta una vez si se pasa del límite.
+- `lib/game-art.js` decide qué juego es. El nombre tiene que ser el mismo, sin contar signos, acentos, mayúsculas ni la edición; quedan fuera mods, DLC y paquetes. Si varios se llaman igual, gana el más nuevo entre los conocidos. Un parecido no cuenta: es mejor no tener portada que mostrar la de otro juego.
+- `wide` busca arte oficial con logo, luego sin logo, luego ilustraciones, y solo al final una captura. En Roblox son el ícono y la miniatura de la experiencia.
+- Si IGDB no tiene el juego: la imagen de la tienda de PlayStation que trae el bot, la de Steam o el ícono de la aplicación en Discord. Si no hay nada, la página dibuja una portada con el título.
+- Todos los juegos de una visita salen en dos consultas. El resultado se guarda un día en Vercel y un mes más mientras se renueva; las imágenes, un año. Si IGDB falla, solo 30 segundos, y la página vuelve a preguntar.
 
 ## Modelos
 | Archivo | Obra | Autor | Licencia |

@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=21">
-<link rel="modulepreload" href="/assets/kit.js?v=21">
-<link rel="modulepreload" href="/assets/hall.js?v=21">
-<link rel="modulepreload" href="/assets/cut.js?v=21">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=21">
+<link rel="modulepreload" href="/assets/stage.js?v=22">
+<link rel="modulepreload" href="/assets/kit.js?v=22">
+<link rel="modulepreload" href="/assets/hall.js?v=22">
+<link rel="modulepreload" href="/assets/cut.js?v=22">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=22">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -1558,25 +1558,30 @@ async function loadActivity() {
   plays.spare = body.songs.map((song) => ({ id: song.id, title: song.track, artist: song.artist, image: sharpCover(song.cover), at: song.listenedAt }));
   useSpare();
   const sig = JSON.stringify(body.games);
-  if (sig === games.sig) return true;
-  games.sig = sig;
-  games.history = body.games.slice(0, 5);
-  renderGames();
-  const ids = games.history.map((game) => game.id).filter((id) => !games.art.has(id));
-  if (!ids.length) return true;
-  const list = await api(`/api/game-art?${new URLSearchParams(ids.map((id) => ["id", id]))}`).catch(() => []);
-  list.forEach((game) => games.art.set(game.id, game.image || ""));
-  renderGames();
+  if (sig !== games.sig) {
+    games.sig = sig;
+    games.history = body.games.slice(0, 5);
+    renderGames();
+  }
+  await loadArt();
   return true;
 }
+async function loadArt() {
+  const ids = games.history.map((game) => game.id).filter((id) => games.art.get(id)?.retry !== false);
+  if (!ids.length) return;
+  const list = await api(`/api/game-art?${new URLSearchParams(ids.sort().map((id) => ["id", id]))}`).catch(() => []);
+  list.forEach((art) => games.art.set(art.id, art));
+  renderGames();
+}
 function gameList() {
+  const tall = flow.w / flow.vh < 0.9;
   return games.history.map((game) => ({
     title: game.name,
     sub: game.platform || game.details || "",
     total: game.playtimeMs,
     last: game.lastSeenAt,
     active: game.active,
-    image: games.art.get(game.id) || ""
+    image: games.art.get(game.id)?.[tall ? "cover" : "wide"] || ""
   }));
 }
 function renderGames() {
@@ -1625,6 +1630,7 @@ function setVh(force) {
   flow.vh = window.innerHeight;
   html.style.setProperty("--vh", `${flow.vh / 100}px`);
   sizeSections();
+  if (games.history.length) renderGames();
 }
 function sizeOf(section) {
   const h = section.dataset.h;
@@ -1959,6 +1965,6 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=21"></script>
+<script type="module" src="/assets/stage.js?v=22"></script>
 </body>
 </html>

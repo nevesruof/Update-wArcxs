@@ -1,11 +1,10 @@
-import * as THREE from "./vendor/three-r170.js?v=21";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=21";
-import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=21";
-import { FRAME, R } from "./hall.js?v=21";
+import * as THREE from "./vendor/three-r170.js?v=22";
+import { COVER, Path, V3, aim, band, clamp, cue, ease, ease2, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=22";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=22";
+import { FRAME, R } from "./hall.js?v=22";
 
 // mido la seccion con estos numeros y index.html repite la cuenta, si cambio uno cambio el otro
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;
-const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }";
 
 function slab(blank) {
   const shared = { tMap: { value: blank }, uAspect: { value: 1.78 }, uTex: { value: 1.78 }, uLift: { value: 1 }, uGain: { value: 1 }, uSize: { value: V3(1, 1, 0.3) }, uBend: { value: 0 }, uR: { value: 7 } };
