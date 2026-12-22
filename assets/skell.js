@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { SVGLoader } from "./vendor/three-r170.js?v=15";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, lift, lightCard, mix, NOISE, screenMaterial, shape } from "./kit.js?v=15";
-import { COLS, R, ROWH } from "./hall.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { SVGLoader } from "./vendor/three-r170.js?v=16";
+import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, lift, lightCard, mix, NOISE, screenMaterial, shape } from "./kit.js?v=16";
+import { COLS, R, ROWH } from "./hall.js?v=16";
 
 const NX = 78, NZ = 80, Z0 = 20, DEEP = 9, SCALE = 2;
 const FROM = V3(0, 21, 15);

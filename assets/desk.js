@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, FONT, fit, lightCard, loadModel, mix, modelUrl, mono, NOISE, rbox, tall } from "./kit.js?v=15";
-import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, FONT, fit, lightCard, loadModel, mix, modelUrl, mono, NOISE, rbox, tall } from "./kit.js?v=16";
+import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=16";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.18, h: 0.536, y: 0.47, z: -0.52 };
@@ -298,6 +298,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     const id = ++revision;
     for (const name of ["now", "uses", "note", "envelope", "photo"]) drawn[name].userData.redraw(data);
     papers.note.group.visible = Boolean(data.custom);
+    papers.photo.group.visible = Boolean(data.avatar);
     papers.envelope.group.visible = Boolean(data.letter);
     lamp.shadow.needsUpdate = true;
     const [avatar, decor, ...shots] = await Promise.all([image(data.avatar), image(data.decor), ...data.captures.slice(0, 3).map(image)]);

@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { Reflector } from "./vendor/three-r170.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { Reflector } from "./vendor/three-r170.js?v=16";
 
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };

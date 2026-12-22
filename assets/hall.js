@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=15";
-import { Path, V3, aim, asset, band, clamp, ease, ease2, FONT, hump, lightCard, loadBytes, mirrorFloor, mix, wordTexture, cue } from "./kit.js?v=15";
+import * as THREE from "./vendor/three-r170.js?v=16";
+import { Path, V3, aim, asset, band, clamp, ease, ease2, FONT, hump, lightCard, loadBytes, mirrorFloor, mix, wordTexture, cue } from "./kit.js?v=16";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15;
 

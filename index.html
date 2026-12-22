@@ -15,10 +15,10 @@
 <meta name="take-car" content="car.glb?v=5379cf41">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=15">
-<link rel="modulepreload" href="/assets/kit.js?v=15">
-<link rel="modulepreload" href="/assets/hall.js?v=15">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=15">
+<link rel="modulepreload" href="/assets/stage.js?v=16">
+<link rel="modulepreload" href="/assets/kit.js?v=16">
+<link rel="modulepreload" href="/assets/hall.js?v=16">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=16">
 <link rel="preload" href="/assets/mark.bin" as="fetch" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -110,6 +110,9 @@ section[data-in] .pin { visibility: visible; transition-delay: 0s; }
 .pfp #avatarPic { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; background: #15181b; }
 .pfp #avatarDecor { position: absolute; inset: -11px; width: 80px; height: 80px; max-width: none; }
 .pfp i { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border-radius: 50%; background: #747f8d; box-shadow: 0 0 0 3px #000; }
+.pfp[data-status="unknown"] i { display: none; }
+.me:has(#avatarPic[hidden]) { grid-template-columns: 1fr; }
+.me:has(#avatarPic[hidden]) .pfp { display: none; }
 .pfp[data-status="online"] i { background: #3ad06a; }
 .pfp[data-status="idle"] i { background: #f0b232; }
 .pfp[data-status="dnd"] i { background: #f23f43; }
@@ -274,14 +277,14 @@ html.stage-off .room-fallback { width: auto; height: auto; clip: auto; left: var
       <div class="kv-fallback" aria-hidden="true"><svg viewBox="-104 -104 208 208"><use href="#markPath"/></svg><span>TAKE</span></div>
       <div class="now-block" data-ui>
         <div class="me">
-          <figure class="pfp" id="avatar" data-status="offline">
+          <figure class="pfp" id="avatar" data-status="unknown">
             <img id="avatarPic" alt="" hidden>
             <img id="avatarDecor" alt="" hidden>
             <i></i>
           </figure>
           <div class="me-text">
             <b id="handle">@7elvyl</b>
-            <span class="mono"><em id="statusLabel">offline</em><span id="custom" hidden></span></span>
+            <span class="mono"><em id="statusLabel"></em><span id="custom" hidden></span></span>
           </div>
         </div>
         <ol class="now mono" id="now"></ol>
@@ -308,7 +311,7 @@ html.stage-off .room-fallback { width: auto; height: auto; clip: auto; left: var
     </div>
   </section>
 
-  <section class="games" id="playing" data-scene="games" data-h="games" data-needs-scene="playing">
+  <section class="games" id="playing" data-scene="games" data-h="games">
     <div class="pin">
       <img class="fallback-art" id="gameArt" alt="">
       <div class="cap game-cap">
@@ -1265,8 +1268,8 @@ function paintLyric(text) {
   $("trackLyric").innerHTML = live && text ? `<span>${esc(text)}</span>` : "";
 }
 
-const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline" };
-const live = { presence: null, status: "offline", game: null, decor: "", avatar: "", custom: "" };
+const statusLabels = { online: "online", idle: "idle", dnd: "do not disturb", offline: "offline", unknown: "" };
+const live = { presence: null, status: "unknown", game: null, decor: "", avatar: "", custom: "" };
 async function loadDiscord() {
   try {
     const body = await api("/api/presence");
@@ -1277,7 +1280,7 @@ async function loadDiscord() {
 }
 function paintDiscord(data) {
   live.presence = data;
-  live.status = statusLabels[data.discord_status] ? data.discord_status : "offline";
+  live.status = statusLabels[data.discord_status] ? data.discord_status : "unknown";
   const game = (data.activities || []).find((activity) => activity.type === 0);
   const image = game && game.assets && game.assets.large_image;
   live.game = game ? { name: game.name, detail: [game.details, game.state].filter(Boolean).join(" · "), icon: /^https:/i.test(image || "") ? image : "" } : null;
@@ -1504,10 +1507,11 @@ function renderGames() {
   const changed = sig !== games.items.map((item) => `${item.title}|${item.image}`).join("\n");
   games.items = items;
   flow.dirty = true;
-  showSection("playing", items.length > 0);
+  sizeSections();
+  paintRooms();
+  if (changed) stageCall("playing", items.map((item) => ({ title: item.title, image: via(item.image) })));
   if (!items.length) return;
   paintDesk();
-  if (changed) stageCall("playing", items.map((item) => ({ title: item.title, image: via(item.image) })));
   games.focus = Math.min(games.focus, items.length - 1);
   paintGame();
 }
@@ -1544,7 +1548,7 @@ function setVh(force) {
 }
 function sizeOf(section) {
   const h = section.dataset.h;
-  if (h === "games") return 2.2 + 1.1 * Math.max(1, games.items.length);
+  if (h === "games") return 2.2 + 1.1 * games.items.length;
   if (h === "listening") return 1.4 + 0.9 * Math.max(1, plays.items.length);
   return Number(h) || 1;
 }
@@ -1559,9 +1563,8 @@ function measure() {
   flow.dirty = false;
 }
 function showSection(id, on) {
-  const nodes = id === "playing" ? [...document.querySelectorAll('[data-needs-scene="playing"]')] : [$(id)];
-  if (nodes[0].hidden === !on) return;
-  nodes.forEach((node) => (node.hidden = !on));
+  if ($(id).hidden === !on) return;
+  $(id).hidden = !on;
   paintRooms();
   sizeSections();
 }
@@ -1670,7 +1673,7 @@ function closeMenu() {
   }, 400);
 }
 function paintRooms() {
-  const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden);
+  const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden && (el.id !== "playing" || games.items.length));
   const list = (tag) => nodes.map((el) => `${tag ? "<li>" : ""}<a href="#${el.id}" data-room="${el.dataset.scene}"><span>${roomNames[el.dataset.scene]}</span></a>${tag ? "</li>" : ""}`).join("");
   $("menuMain").innerHTML = list(true);
   $("rooms").innerHTML = list(false);
@@ -1829,7 +1832,7 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=15"></script>
+<script type="module" src="/assets/stage.js?v=16"></script>
 <script type="module">import Lenis from "/assets/vendor/lenis-1.1.13.js"; window.LenisClass = Lenis; if (window.takeLenisReady) window.takeLenisReady(Lenis);</script>
 </body>
 </html>
