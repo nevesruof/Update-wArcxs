@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=17";
-import { band, clock, FONT } from "./kit.js?v=17";
-import { createHall } from "./hall.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=18";
+import { band, canvasTexture, clock, FONT, mono, tall, text, useRenderer } from "./kit.js?v=18";
+import { createHall } from "./hall.js?v=18";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -22,11 +22,14 @@ const software = /swiftshader|llvmpipe|software/i.test((() => {
 })());
 const lite = coarse || (software && !/[?&]full\b/.test(location.search));
 // i size the picture by how many pixels it holds, a 4k monitor does not need sixteen times the work of a phone
-const PIXELS = coarse ? 1.7e6 : 3.3e6;
+const PIXELS = coarse ? 2e6 : 3.3e6;
 let scale = 1;
-const density = () => (software ? 1 : Math.min(devicePixelRatio || 1, coarse ? 2 : 1.75, Math.sqrt(PIXELS / (innerWidth * innerHeight))) * scale);
+const density = () => (software ? 1 : Math.min(devicePixelRatio || 1, coarse ? 2.5 : 1.75, Math.sqrt(PIXELS / (innerWidth * innerHeight))) * scale);
 let DPR = density();
 renderer.setClearColor(0x000000, 1);
+useRenderer(renderer);
+// everything i drew by hand is gone from memory by then, starting over is the only clean way back
+renderer.domElement.addEventListener("webglcontextrestored", () => location.reload());
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -65,24 +68,17 @@ function release(list) {
     if (texture && (!entry?.refs || texture.isCanvasTexture)) texture.dispose();
   }
 }
-function sleeve(title, artist) {
-  const c = document.createElement("canvas"); c.width = c.height = 1024;
-  const x = c.getContext("2d");
-  x.fillStyle = "#0b0c0d"; x.fillRect(0, 0, 1024, 1024);
-  x.fillStyle = "#e9e6df"; x.textBaseline = "top";
-  let size = 300;
+const sleeve = (title, artist) => canvasTexture(1024, 1024, (g) => {
+  g.fillStyle = "#0b0c0d"; g.fillRect(0, 0, 1024, 1024);
+  g.fillStyle = "#e9e6df"; g.textBaseline = "top";
   const words = String(title || "").split(/\s+/);
-  x.font = `700 extra-condensed ${size}px ${FONT.tall}`;
-  const widest = Math.max(...words.map((w) => x.measureText(w).width), 1);
-  size = Math.min(size, (size * 900) / widest, 860 / Math.max(1, words.length));
-  x.font = `700 extra-condensed ${size}px ${FONT.tall}`;
-  words.forEach((w, i) => x.fillText(w, 60, 50 + i * size * 0.92));
-  x.font = `400 condensed 26px ${FONT.mono}`; x.fillStyle = "#ff5a1f";
-  x.fillText(String(artist || "").slice(0, 48), 62, 940);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
+  g.font = tall(300);
+  const size = Math.min(300, (300 * 900) / Math.max(...words.map((w) => g.measureText(w).width), 1), 860 / Math.max(1, words.length));
+  g.font = tall(size);
+  words.forEach((w, i) => g.fillText(w, 60, 50 + i * size * 0.92));
+  g.font = mono(26); g.fillStyle = "#ff5a1f";
+  g.fillText(String(artist || "").slice(0, 48), 62, 940);
+});
 
 class Director extends Pass {
   constructor() {
@@ -154,7 +150,8 @@ const lens = new ShaderPass({
       float r = length(q) + 0.0001, x = (r - uPulse.z)/0.36;
       return uv - q/r*uPulse.w*k*x*exp(-x*x)*1.6/vec2(uAspect, 1.0);
     }
-    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    // with sines a phone draws waves instead of noise
+    float hash(uvec2 p, uint t){ uint h = p.x*1597334677u ^ p.y*3812015801u ^ t*2654435761u; h = (h ^ (h >> 15))*2246822519u; h ^= h >> 13; return float(h & 65535u)/65535.0; }
     vec2 barrel(vec2 uv, float k){
       vec2 d = (uv-0.5)*vec2(uAspect,1.0);
       float rmax = dot(vec2(uAspect,1.0)*0.5, vec2(uAspect,1.0)*0.5);
@@ -172,7 +169,7 @@ const lens = new ShaderPass({
       col.g = texture2D(tDiffuse, barrel(b, uK)).g;
       col.b = texture2D(tDiffuse, barrel(c, uK*(1.0-ca*8.0))).b;
       col *= mix(1.0, smoothstep(1.25, 0.2, length(d*vec2(uAspect*0.9,1.0))*1.35), uVig);
-      col += (hash(vUv*1000.0 + uTime) - 0.5)*uGrain*(0.4 + col);
+      col += (hash(uvec2(gl_FragCoord.xy), uint(uTime*24.0)) - 0.5)*uGrain*(0.4 + col);
       col *= 1.0 - uFade;
       gl_FragColor = vec4(col, 1.0);
     }`,
@@ -210,11 +207,11 @@ const rooms = { hall };
 const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const makers = {
-  skell: () => import("./skell.js?v=17").then((m) => m.createSkell(shared)),
-  games: () => import("./games.js?v=17").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=17").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=17").then((m) => m.createGarage(shared)),
-  desk: () => import("./desk.js?v=17").then((m) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=18").then((m) => m.createSkell(shared)),
+  games: () => import("./games.js?v=18").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=18").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=18").then((m) => m.createGarage(shared)),
+  desk: () => import("./desk.js?v=18").then((m) => m.createDesk(shared)),
 };
 const jobs = new Map();
 function room(name) {
@@ -244,8 +241,8 @@ async function warm(made) {
 
 const FADE = 2, SLIT = 3, LINE = 4;
 const plan = {
-  kv: (p) => ({ a: ["hall", "kv", p], b: p > 0.56 ? ["skell", "skell", band(p, 0.56, 1) - 1] : null, mode: FADE, k: band(p, 0.58, 0.68) }),
-  skell: (p) => ({ a: ["skell", "skell", p] }),
+  kv: (p) => ({ a: p > 0.5 && rooms.skell ? ["skell", "skell", band(p, 0.5, 1) - 1] : ["hall", "kv", p] }),
+  skell: (p) => ({ a: ["skell", "skell", p], b: p > 0.978 ? ["games", "games", 0] : null, mode: FADE, k: band(p, 0.98, 0.998) }),
   games: (p) => ({ a: ["games", "games", p], b: p > 0.9 ? ["objects", "objects", band(p, 0.9, 1) - 1] : null, mode: SLIT, k: band(p, 0.905, 1) }),
   objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
   garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["hall", "cover", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
@@ -303,13 +300,23 @@ function resize() {
   Object.values(rooms).forEach((it) => it.resize(w, h, DPR));
 }
 
-// if the machine keeps missing frames i give up resolution before anything else, and only downwards so it never flickers
-let slow = 0, settled = 0;
+// if the machine misses frames i give up pixels before anything else, but only while it helps: a phone saving battery
+// is held at thirty frames whatever i draw, and lowering it there just makes it ugly
+const beat = { sum: 0, n: 0, tried: 0, held: 0 };
+let settled = 0;
 function pace(dt, now) {
   if (software || !S.ignited || now < settled) return;
-  slow += dt > 0.024 ? 1 : slow > 0 ? -0.5 : 0;
-  if (slow < 45 || scale <= 0.6) return;
-  slow = 0; settled = now + 2500; scale *= 0.84;
+  beat.sum += dt;
+  if (++beat.n < 50) return;
+  const mean = beat.sum / beat.n;
+  beat.sum = beat.n = 0;
+  if (beat.tried) {
+    const helped = mean < beat.tried * 0.88;
+    beat.tried = 0;
+    if (!helped) { scale /= 0.84; beat.held = mean; settled = now + 2500; return resize(); }
+  }
+  if (mean < 0.024 || scale <= 0.6 || mean < beat.held * 1.15) return;
+  beat.tried = mean; scale *= 0.84; settled = now + 1500;
   resize();
 }
 
@@ -401,7 +408,7 @@ const api = {
 };
 
 async function boot() {
-  await Promise.all([`400 200px ${FONT.brand}`, `700 extra-condensed 200px ${FONT.tall}`, `400 condensed 40px ${FONT.mono}`].map((f) => document.fonts.load(f))).catch(() => {});
+  await Promise.all([`400 200px ${FONT.brand}`, tall(200, 800), text(40), mono(40)].map((f) => document.fonts.load(f))).catch(() => {});
   resize();
   shared.markGeometry = await hall.load();
   addEventListener("resize", resize);
@@ -411,7 +418,7 @@ async function boot() {
   html.classList.add("stage-on");
   frameId = requestAnimationFrame(frame);
   // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=17");
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=18");
   fetchPorsche();
   await quiet();
   await room("skell");

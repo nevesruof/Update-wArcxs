@@ -1,6 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, FONT, lightCard, loadModel, mix, modelUrl, mono, NOISE, rbox, tall } from "./kit.js?v=17";
-import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { text as plain, Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, mix, mono, NOISE, rbox, tall } from "./kit.js?v=18";
+import { createThings } from "./things.js?v=18";
+import { CMD, createLinks, drawTerminal, K as INNER } from "./portal.js?v=18";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
@@ -48,8 +49,8 @@ const SHEETS = {
     for (const [kind, title, text] of data.now) {
       g.fillRect(m, y, w, 2);
       g.font = mono(4.4 * MM, 400); g.fillStyle = "#d8420f"; g.fillText(kind, m, y + 7.6 * MM);
-      g.fillStyle = INK; g.font = `700 semi-condensed ${8.6 * MM}px ${FONT.tall}`; g.fillText(title, m + 34 * MM, y + 9.4 * MM);
-      g.font = `400 ${6.6 * MM}px ${FONT.tall}`;
+      g.fillStyle = INK; g.font = plain(8.6 * MM, 700); g.fillText(title, m + 34 * MM, y + 9.4 * MM);
+      g.font = plain(6.6 * MM);
       lines(g, text, w - 34 * MM).forEach((l, i) => g.fillText(l, m + 34 * MM, y + (19.6 + i * 8.6) * MM));
       y += 58 * MM;
     }
@@ -98,10 +99,27 @@ const SHEETS = {
     rows.forEach((r, i) => g.fillText(r, m, m + size * 0.76 + i * size * 0.92));
   } },
   envelope: { w: 186, h: 124, draw(g, c, data) {
-    fibre(g, c.width, c.height, "#e4d9c3");
-    g.strokeStyle = "rgba(60, 40, 20, 0.32)"; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(0, 0); g.lineTo(c.width / 2, c.height * 0.56); g.lineTo(c.width, 0); g.stroke();
-    g.fillStyle = INK; g.font = tall(15 * MM, 700); g.textBaseline = "alphabetic"; g.fillText(data.letter, 11 * MM, c.height - 11 * MM);
+    const W = c.width, H = c.height, flap = H * 0.57;
+    fibre(g, W, H, "#ddd0b6");
+    for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(70, 48, 24, ${0.03 + Math.random() * 0.05})`; g.lineWidth = 1; const x = Math.random() * W, y = Math.random() * H, a = Math.random() * 7; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * 14, y + Math.sin(a) * 9, x + Math.cos(a) * 30, y + Math.sin(a) * 26); g.stroke(); }
+    const fold = (points, dark) => { g.save(); g.shadowColor = "rgba(50, 30, 10, 0.5)"; g.shadowBlur = 16; g.shadowOffsetY = 5; g.fillStyle = dark; g.beginPath(); points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); g.restore(); };
+    fold([[0, 0], [W * 0.5, H * 0.6], [0, H]], "rgba(226, 214, 190, 0.55)"); fold([[W, 0], [W * 0.5, H * 0.6], [W, H]], "rgba(226, 214, 190, 0.55)");
+    fold([[0, H], [W * 0.5, H * 0.47], [W, H]], "#dfd2b8"); fold([[-6, -8], [W / 2, flap], [W + 6, -8]], "#e4d8bf");
+    g.fillStyle = INK; g.font = tall(15 * MM, 700); g.textBaseline = "alphabetic"; g.fillText(data.letter, 11 * MM, H - 10 * MM);
+    const sw = 21 * MM, sh = 26 * MM, x = W - sw - 7 * MM, y = H - sh - 7 * MM, emblem = document.getElementById("markPath")?.getAttribute("d");
+    g.save(); g.translate(x + sw / 2, y + sh / 2); g.rotate(0.05);
+    g.fillStyle = "#f4efe4"; g.fillRect(-sw / 2, -sh / 2, sw, sh);
+    g.globalCompositeOperation = "source-over"; g.fillStyle = "#dfd2b8";
+    for (let i = 0; i <= 10; i++) for (const e of [-1, 1]) { g.beginPath(); g.arc(-sw / 2 + (i / 10) * sw, (e * sh) / 2, 0.75 * MM, 0, 7); g.arc((e * sw) / 2, -sh / 2 + (i / 10) * sh, 0.75 * MM, 0, 7); g.fill(); }
+    g.fillStyle = "#17120d"; g.fillRect(-sw / 2 + 1.8 * MM, -sh / 2 + 1.8 * MM, sw - 3.6 * MM, sh - 3.6 * MM);
+    if (emblem) { g.save(); g.translate(0, -0.8 * MM); g.scale(0.0082 * sw / 1.75, 0.0082 * sw / 1.75); g.fillStyle = "#f1e9da"; g.fill(new Path2D(emblem), "evenodd"); g.restore(); }
+    g.restore();
+    g.save(); g.translate(x - 3 * MM, y + 6 * MM); g.rotate(-0.22); g.strokeStyle = g.fillStyle = "rgba(38, 30, 24, 0.62)"; g.lineWidth = 3;
+    for (const r of [9.5, 6.6]) { g.beginPath(); g.arc(0, 0, r * MM, 0, 7); g.stroke(); }
+    for (let i = -1; i <= 2; i++) { g.beginPath(); g.moveTo(10 * MM, i * 2.6 * MM); for (let k = 1; k < 5; k++) g.quadraticCurveTo((10 + k * 5 - 2.5) * MM, (i * 2.6 + (k % 2 ? 1.5 : -1.5)) * MM, (10 + k * 5) * MM, i * 2.6 * MM); g.stroke(); }
+    const place = (window.takeProfile?.place || "").toUpperCase(); g.font = mono(2.1 * MM, 600); g.textAlign = "center";
+    [...place].forEach((ch, i) => { g.save(); g.rotate((i - (place.length - 1) / 2) * 0.28); g.fillText(ch, 0, -7.2 * MM); g.restore(); });
+    g.font = tall(6 * MM, 700); g.fillText("TAKE", 0, 2.1 * MM); g.restore(); g.textAlign = "left";
   } },
 };
 const PRINT = { w: 172, h: 104, draw(g, c, data, art) {
@@ -114,7 +132,7 @@ const PRINT = { w: 172, h: 104, draw(g, c, data, art) {
 
 const SPOT = {
   wide: { sleeve: [-0.575, 0.075, -0.09], photo: [-0.335, 0.2, 0.13], note: [-0.35, 0.01, -0.12], now: [-0.135, 0.078, -0.03], uses: [0.112, 0.045, 0.05], print0: [0.36, -0.005, 0.16], print1: [0.44, 0.12, -0.09], print2: [0.335, 0.225, 0.05], envelope: [0.585, 0.235, -0.24], mark: [0.04, 0.205, 2.75] },
-  tall: { sleeve: [-0.02, 0.02, -0.05], photo: [-0.115, 0.285, 0.1], note: [0.075, 0.27, -0.12], now: [0.02, 0.5, -0.04], uses: [-0.11, 0.8, 0.06], print0: [0.09, 0.7, 0.12], print1: [0.1, 0.83, -0.1], print2: [0.08, 0.94, 0.06], envelope: [0.0, 1.1, -0.09], mark: [-0.008, 0.292, 2.75] },
+  tall: { sleeve: [-0.1, 0.07, -0.1], photo: [-0.2, 0.45, 0.12], note: [0.135, 0.06, -0.12], now: [0.09, 0.42, -0.045], uses: [0.29, 0.39, 0.09], print0: [0.06, 0.67, 0.1], print1: [0.18, 0.76, -0.13], print2: [0.02, 0.83, 0.07], envelope: [0.02, 1.05, -0.09], mark: [-0.105, 0.31, 2.75] },
 };
 
 export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, prepare }) {
@@ -151,8 +169,8 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
         diffuseColor.rgb = base*(1.0 - 0.8*smoothstep(0.4955, 0.4985, gap));`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness + 0.2*pore + 0.08*late;");
   };
-  const table = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 4.4), wood);
-  table.position.set(0, -0.025, 1.4);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 2.12), wood);
+  table.position.set(0, -0.025, 0.24);
   table.receiveShadow = true;
   scene.add(table);
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshStandardMaterial({ color: 0x3b332c, roughness: 0.95 }));
@@ -177,10 +195,10 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6.2, 3.4) }));
   bulb.position.copy(lampAt).addScaledVector(lampTo.clone().sub(lampAt).normalize(), 0.02);
   lampRig.add(bulb);
-  const lamp = new THREE.SpotLight(0xffd3a0, LAMP, 6, 1.05, 0.9, 1.2);
+  const lamp = new THREE.SpotLight(0xffd3a0, LAMP, 6, 1.12, 0.9, 1.2);
   lamp.position.copy(lampAt); lamp.target.position.copy(lampTo);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.setScalar(lite ? 1024 : 2048);
+  lamp.shadow.mapSize.setScalar(2048);
   lamp.shadow.camera.near = 0.08; lamp.shadow.camera.far = 3.2;
   lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.002; lamp.shadow.radius = 3;
   lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = true;
@@ -258,40 +276,14 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   const mouse = solid(new THREE.SphereGeometry(0.034, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x19191b, roughness: 0.4 }), 0.33, 0.004, -0.205);
   mouse.scale.set(0.92, 0.95, 1.6);
 
-  const zone = window.takeProfile?.timezone, place = window.takeProfile?.place || "";
-  const timeText = () => { try { return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: zone }).format(new Date()); } catch { return ""; } };
-  const clockFace = canvasTexture(512, 224, (g, c) => {
-    g.fillStyle = "#0b0a09"; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = "#ff6a2a"; g.textAlign = "center"; g.textBaseline = "alphabetic";
-    g.font = tall(190, 700); g.fillText(timeText(), 256, 152);
-    g.font = mono(25); g.fillText(place.toLowerCase(), 256, 200);
-  });
-  const clock = new THREE.Group();
-  solid(rbox(0.13, 0.06, 0.05, 0.008), metal, 0, 0, 0, clock);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.114, 0.05), new THREE.MeshBasicMaterial({ map: clockFace, color: new THREE.Color(1.6, 1.6, 1.6) }));
-  face.position.z = 0.0256;
-  clock.add(face);
-  clock.rotation.set(-0.95, 0, 0); clock.position.set(-0.36, 0.036, -0.23);
-  scene.add(clock);
-  setInterval(() => clockFace.userData.redraw(), 20000);
-
-  const stain = (file, size) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ color: 0x050302, alphaMap: new THREE.TextureLoader().load(asset(file)), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-    m.rotation.x = -Math.PI / 2; m.position.y = 0.0004;
-    return m;
-  };
-  const play = new THREE.Group();
-  scene.add(play);
-  loadModel(modelUrl("pad")).then(async (m) => {
-    const card = m.getObjectByName("card");
-    m.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.color.setScalar(2.1); o.material.roughness = 0.8; o.material.envMapIntensity = 1.6; } });
-    card.position.set(-0.15, card.position.y, 0.05); card.rotation.y += 0.5;
-    const cable = new THREE.CatmullRomCurve3([V3(0.032, 0.0225, -0.018), V3(0.047, 0.02, -0.05), V3(0.075, 0.0026, -0.09), V3(0.15, 0.0026, -0.1), V3(0.19, 0.0026, -0.02), V3(0.12, 0.0026, 0.02), V3(0.1, 0.0066, -0.06), V3(0.14, 0.0026, -0.2), V3(0.1, 0.0026, -0.42), V3(0.06, 0.0026, -0.8)]);
-    m.add(solid(new THREE.TubeGeometry(cable, 160, 0.0024, 10), new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.5 }), 0, 0, 0, play));
-    await prepare(m, camera, scene);
-    play.add(m, stain("pad-shadow.webp", 0.24));
-    lamp.shadow.needsUpdate = true;
-  }).catch((error) => console.warn("pad", error));
+  const things = createThings({ scene, calm, lamp, prepare, camera, wallZ: -1.15 });
+  {
+    const pts = [V3(-0.17, 0.016, 0), V3(-0.2, 0.006, -0.05)];
+    for (let i = 0; i <= 150; i++) { const a = (i / 150) * Math.PI * 2 * 13; pts.push(V3(-0.205 + 0.0085 * Math.cos(a) - i * 0.00015, 0.0105 + 0.0085 * Math.sin(a), -0.07 - i * 0.00062)); }
+    pts.push(V3(-0.225, 0.004, -0.19), V3(-0.14, 0.003, -0.26), V3(-0.02, 0.003, -0.33));
+    const cord = solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 900, 0.0021, 7), new THREE.MeshStandardMaterial({ color: 0x151516, roughness: 0.6 }), 0.02, 0, -0.215);
+    cord.castShadow = true;
+  }
 
   const papers = {};
   let pile = 0;
@@ -299,7 +291,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     const group = new THREE.Group();
     const g = new THREE.PlaneGeometry(w, h, 14, 14);
     g.rotateX(-Math.PI / 2);
-    const p = g.attributes.position, curl = thick > 0.002 ? 0 : 0.0035;
+    const p = g.attributes.position, curl = thick > 0.002 ? 0 : 0.0018;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i) / w, z = p.getZ(i) / h; p.setY(i, curl * (Math.pow(Math.abs(x + z), 4) * 1.6 + 0.3 * Math.pow(Math.abs(x * 2), 6))); }
     g.computeVertexNormals();
     const sheet = new THREE.Mesh(g, material);
@@ -307,20 +299,32 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     sheet.castShadow = sheet.receiveShadow = true;
     group.add(sheet);
     scene.add(group);
-    papers[name] = { name, group, sheet, order: ++pile, at: V3(), yaw: 0, lift: 0, held: 0, dx: 0, dz: 0, thick };
+    papers[name] = { name, group, sheet, w, h, order: ++pile, at: V3(), yaw: 0, lift: 0, held: 0, dx: 0, dz: 0, top: 0, thick: thick + curl * 1.9 };
     return papers[name];
   }
   const inked = (map, extra = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.86, side: THREE.DoubleSide, ...extra });
-  const sleeveMat = new THREE.MeshStandardMaterial({ map: blank, roughness: 0.42 });
+  // the record still needs a sleeve when the music api does not answer
+  const plainSleeve = canvasTexture(880, 880, (g, c) => {
+    const emblem = document.getElementById("markPath")?.getAttribute("d");
+    fibre(g, c.width, c.height, "#d8d0c0");
+    if (!emblem) return;
+    g.translate(440, 440); g.rotate(-0.12); g.scale(5.2, 5.2); g.fillStyle = "#15120f"; g.fill(new Path2D(emblem), "evenodd"); g.setTransform(1, 0, 0, 1, 0, 0);
+  });
+  const sleeveMat = new THREE.MeshStandardMaterial({ map: plainSleeve, roughness: 0.42 });
   const sleeve = paper("sleeve", 0.315, 0.315, sleeveMat, 0.0052);
   solid(new THREE.BoxGeometry(0.315, 0.005, 0.315), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.7 }), 0, 0.0026, 0, sleeve.group);
   const groove = canvasTexture(1024, 1024, (g) => {
-    g.fillStyle = "#0a0a0b"; g.fillRect(0, 0, 1024, 1024);
-    for (let r = 190; r < 505; r += 2) { g.strokeStyle = `rgba(255, 255, 255, ${0.03 + 0.05 * Math.abs(Math.sin(r * 0.37) * Math.sin(r * 0.051))})`; g.lineWidth = 1; g.beginPath(); g.arc(512, 512, r, 0, 7); g.stroke(); }
-    g.fillStyle = "#e8531c"; g.beginPath(); g.arc(512, 512, 168, 0, 7); g.fill();
-    g.fillStyle = "#0a0a0b"; g.beginPath(); g.arc(512, 512, 12, 0, 7); g.fill();
+    g.fillStyle = "#070708"; g.fillRect(0, 0, 1024, 1024);
+    for (let r = 176; r < 506; r += 1.5) { const song = Math.abs(Math.sin(r * 0.031 + 0.6)) < 0.045; g.strokeStyle = song ? "rgba(0, 0, 0, 0.9)" : `rgba(255, 255, 255, ${0.035 + 0.075 * Math.abs(Math.sin(r * 0.37) * Math.sin(r * 0.051))})`; g.lineWidth = song ? 2 : 1; g.beginPath(); g.arc(512, 512, r, 0, 7); g.stroke(); }
+    // light combs a record into two bright fans, that is what tells vinyl from a black circle
+    for (const [a, wide, k] of [[-0.75, 0.34, 0.5], [2.39, 0.4, 0.42], [0.55, 0.16, 0.18], [3.7, 0.16, 0.16]]) for (let i = -24; i <= 24; i++) { const f = i / 24; g.fillStyle = `rgba(214, 222, 232, ${(k * Math.pow(1 - f * f, 2)) / 22})`; g.beginPath(); g.moveTo(512, 512); g.arc(512, 512, 504, a + f * wide - 0.09, a + f * wide + 0.09); g.fill(); }
+    g.fillStyle = "#070708"; g.beginPath(); g.arc(512, 512, 176, 0, 7); g.fill();
   });
-  const disc = solid(new THREE.CylinderGeometry(0.15, 0.15, 0.0022, 96), [metal, new THREE.MeshStandardMaterial({ map: groove, roughness: 0.3, metalness: 0.1 }), metal], -0.088, 0.0028, -0.004, sleeve.group);
+  const disc = solid(new THREE.CylinderGeometry(0.15, 0.15, 0.0022, 96), [metal, new THREE.MeshStandardMaterial({ map: groove, roughness: 0.34, metalness: 0.1 }), metal], 0, 0.0028, -0.004, sleeve.group);
+  const labelMat = new THREE.MeshStandardMaterial({ map: plainSleeve, roughness: 0.6 }), label = new THREE.Mesh(new THREE.CircleGeometry(0.05, 64), labelMat);
+  label.rotation.x = -Math.PI / 2; label.rotation.z = 0.5; label.position.y = 0.00135; label.receiveShadow = true;
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.0036, 24), new THREE.MeshBasicMaterial({ color: 0x050303 })); hole.rotation.x = -Math.PI / 2; hole.position.y = 0.0016;
+  disc.add(label, hole);
 
   const drawn = {};
   for (const [name, spec] of Object.entries(SHEETS)) {
@@ -332,9 +336,12 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     paper(`print${i}`, PRINT.w / 1000, PRINT.h / 1000, inked(map, { roughness: 0.34 }));
     return map;
   });
-  solid(new THREE.CylinderGeometry(0.0135, 0.0145, 0.004, 32), new THREE.MeshStandardMaterial({ color: 0xc6330a, roughness: 0.38 }), 0, 0.003, 0.004, papers.envelope.group);
+  const wax = new THREE.MeshStandardMaterial({ color: 0x8e1d08, roughness: 0.34, envMapIntensity: 1.6 }), puddle = new THREE.CylinderGeometry(0.0132, 0.0148, 0.0036, 48, 1);
+  { const p = puddle.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.055 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 7); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } puddle.computeVertexNormals(); }
+  solid(puddle, wax, 0, 0.003, 0.008, papers.envelope.group);
+  if (markGeometry) { const press = solid(markGeometry, wax, 0, 0.0048, 0.008, papers.envelope.group); press.scale.set(0.0098, 0.0098, 0.007); press.rotation.x = -Math.PI / 2; }
   if (markGeometry) {
-    const pin = paper("mark", 0.001, 0.001, chrome, 0.0002), body = new THREE.Group();
+    const pin = paper("mark", 0.03, 0.03, chrome, 0.0002), body = new THREE.Group();
     const face = solid(markGeometry, chrome, 0, 0, 0, body);
     face.scale.setScalar(PIN.size);
     const post_ = solid(new THREE.CylinderGeometry(0.0007, 0.0007, 0.004, 14), metal, PIN.x, PIN.z, -0.0029, body), clutch = solid(new THREE.CylinderGeometry(0.0046, 0.0046, 0.0021, 40), new THREE.MeshStandardMaterial({ color: 0xc9a05a, roughness: 0.26, metalness: 1 }), PIN.x, PIN.z, -0.0043, body);
@@ -342,14 +349,14 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     body.matrixAutoUpdate = false; body.matrix.set(...REST);
     // the shadow map is too coarse for something this small, its shadow is baked with the lamp where it really is
     body.traverse((o) => { o.castShadow = false; });
-    pin.group.add(body, stain("pin-shadow.webp", 0.1));
-    pin.reach = true;
+    pin.group.add(body, things.stain("pin-shadow.webp", 0.1));
   }
 
   let revision = 0;
   async function setDesk(data) {
     const id = ++revision;
-    for (const name of ["now", "uses", "note", "envelope", "photo"]) drawn[name].userData.redraw(data);
+    for (const name of ["now", "uses", "note", "envelope", "photo"]) { drawn[name].userData.redraw(data); await new Promise(requestAnimationFrame); if (id !== revision) return; }
+    things.setData(data);
     papers.note.group.visible = Boolean(data.custom);
     papers.photo.group.visible = Boolean(data.avatar);
     papers.envelope.group.visible = Boolean(data.letter);
@@ -360,8 +367,9 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     prints.forEach((map, i) => map.userData.redraw(data, shots[i]));
   }
   function setCover(texture) {
-    sleeveMat.map = texture || blank;
+    sleeveMat.map = texture || plainSleeve;
     sleeveMat.needsUpdate = true;
+    labelMat.map = sleeveMat.map; labelMat.needsUpdate = true;
   }
 
   let narrow = false, path = null;
@@ -372,11 +380,11 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       if (force) p.dx = p.dz = 0;
       p.at.set(x + p.dx, 0, z + p.dz); p.yaw = yaw;
     }
-    if (narrow) { play.position.set(0.27, 0, -0.1); play.rotation.y = -0.5; } else { play.position.set(0.7, 0, -0.06); play.rotation.y = -0.35; }
+    things.lay(narrow, SCREEN);
     lamp.shadow.needsUpdate = true;
   }
   const inFront = (d, dy = 0, side = 0) => V3(side, SCREEN.y + dy, SCREEN.z + d);
-  const SEAT = () => (narrow ? { d: 3.7, side: 0, rise: 0.9, dip: 0.42, fov: 50 } : { d: 1.74, side: 0.16, rise: 0.42, dip: 0.235, fov: 42 });
+  const SEAT = () => (narrow ? { d: 3.15, side: 0, rise: 0.86, dip: 0.3, fov: 50 } : { d: 1.9, side: 0.14, rise: 0.38, dip: 0.015, fov: 43.5 });
   const seatPose = () => { const s = SEAT(); return { pos: inFront(s.d, s.rise, s.side), look: V3(s.side * 0.12, SCREEN.y - s.dip, SCREEN.z), fov: s.fov }; };
   function plot() {
     const [sx, sz] = spotOf("sleeve"), t = Math.tan(THREE.MathUtils.degToRad(19));
@@ -384,8 +392,8 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     const down = (p, x, z, h, tilt, fov, extra) => ({ p, pos: V3(x, h, z + tilt), look: V3(x, 0, z), fov, ...extra });
     const seat = seatPose();
     path = new Path(narrow
-      ? [down(0, sx, sz, fill, 0.012, 38), down(0.05, sx, sz, fill * 1.06, 0.014, 38), down(0.17, 0, 0.2, 1.06, 0.2, 42), down(0.34, 0, 0.42, 0.84, 0.2, 42, { curve: true }), down(0.5, 0, 0.68, 0.88, 0.2, 42, { curve: true }), down(0.64, 0, 0.95, 0.86, 0.2, 42, { curve: true }), { p: 0.94, ...seat }, { p: 1, ...seat }]
-      : [down(0, sx, sz, fill, 0.012, 38), down(0.05, sx, sz, fill * 1.08, 0.014, 38), down(0.19, 0.01, 0.015, 1.22, 0.27, 38), down(0.26, 0, 0.02, 1.18, 0.27, 38), down(0.4, -0.16, 0.082, 0.56, 0.11, 38), down(0.5, -0.1, 0.085, 0.53, 0.11, 38), down(0.62, 0.34, 0.13, 0.56, 0.15, 38, { curve: true }), down(0.7, 0.42, 0.13, 0.56, 0.16, 38), { p: 0.94, ...seat }, { p: 1, ...seat }]);
+      ? [down(0, sx, sz, fill, 0.012, 38), down(0.05, sx, sz, fill * 1.06, 0.014, 38), down(0.16, -0.17, 0.13, 1.12, 0.2, 42), down(0.29, 0.085, 0.415, 0.7, 0.13, 42, { curve: true }), down(0.37, 0.085, 0.42, 0.67, 0.13, 42), down(0.49, -0.17, 0.66, 0.84, 0.17, 42), down(0.6, 0.09, 0.79, 0.88, 0.18, 42), down(0.7, 0.02, 1.0, 0.86, 0.17, 42), { p: 0.94, ...seat }, { p: 1, ...seat }]
+      : [down(0, sx, sz, fill, 0.012, 38), down(0.05, sx, sz, fill * 1.08, 0.014, 38), down(0.19, 0.01, 0.06, 1.34, 0.27, 38), down(0.26, 0, 0.06, 1.3, 0.27, 38), down(0.4, -0.16, 0.082, 0.56, 0.11, 38), down(0.5, -0.1, 0.085, 0.53, 0.11, 38), down(0.62, 0.34, 0.13, 0.56, 0.15, 38, { curve: true }), down(0.7, 0.42, 0.13, 0.56, 0.16, 38), { p: 0.94, ...seat }, { p: 1, ...seat }]);
   }
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), flat = new THREE.Plane(V3(0, 1, 0), 0), hit = V3();
@@ -413,11 +421,13 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     point(x, y);
     if (!ray.ray.intersectPlane(flat, hit)) return;
     const [bx, bz] = spotOf(hand.p.name);
-    hand.p.at.x = clamp(hit.x + hand.x, -1.3, 1.3); hand.p.at.z = clamp(hit.z + hand.z, -0.4, 1.3);
+    hand.p.at.x = clamp(hit.x + hand.x, -1.2, 1.2); hand.p.at.z = clamp(hit.z + hand.z, 0, 1.1);
     hand.p.dx = hand.p.at.x - bx; hand.p.dz = hand.p.at.z - bz;
   }
   function drop() { if (hand) { hand.p.held = 0; hand = null; cue("paper"); } }
   function click(x, y) {
+    if (phase.inside || (phase.seg === "links" && phase.p > 0.1)) return;
+    if (things.click(x, y)) return;
     const p = pick(x, y);
     const to = { envelope: "#letterOpen", now: '.room-fallback a[href="/now"]', uses: '.room-fallback a[href="/uses"]', photo: "#links a" }[p?.name];
     if (to) document.querySelector(to)?.click();
@@ -535,16 +545,18 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       Object.assign(post, { bloom: 0.22, k: 0.03 * band(q, 0.04, 0.16), ca: 0.3 * band(q, 0.04, 0.16), vig: 0.75, fade: 0 });
       const drop_ = ease2(band(q, 0.03, 0.17));
       sleeve.yaw = spotOf("sleeve")[2] * drop_;
-      disc.position.x = -0.088 * drop_;
+      disc.position.x = -0.196 * drop_; disc.rotation.y = drop_ * 2.2;
       lamp.intensity = LAMP * mix(0.7, 1, drop_);
       over.intensity = mix(1.9, 0.34, drop_);
     }
     placeLinks();
     if (phase.inside) return;
+    things.update(t, dt, glare.intensity, camera.position.z > 0.55 || phase.p > 0.7);
     let moved = false;
-    const order = Object.values(papers).sort((a, b) => a.order - b.order);
-    order.forEach((item, i) => {
-      const y = item.reach ? bed(item, order) : i * 0.0011;
+    const order = Object.values(papers).sort((a, b) => a.order - b.order), under = [...things.solids];
+    order.forEach((item) => {
+      const y = rest(item, under);
+      item.top = y + item.thick; under.push(item);
       item.lift += ((item.held ? 0.03 : 0) - item.lift) * Math.min(1, dt * 14);
       const g = item.group;
       if (Math.abs(g.position.x - item.at.x) + Math.abs(g.position.z - item.at.z) + Math.abs(g.position.y - y - item.lift) + Math.abs(g.rotation.y - item.yaw) > 1e-5) moved = true;
@@ -553,15 +565,20 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     });
     if (moved) lamp.shadow.needsUpdate = true;
   }
-  // a sheet can sit a hair above the wood and nobody sees it, but the pin gives itself away, so it rests on whatever is under it
-  function bed(item, order) {
+  // everything rests on what is really under it, so no sheet can cut through another, wherever it is dropped
+  function rest(item, under) {
     let y = 0;
-    order.forEach((o, i) => {
-      if (o === item || !o.group.visible) return;
-      const { width, height } = o.sheet.geometry.parameters, dx = item.at.x - o.at.x, dz = item.at.z - o.at.z, c = Math.cos(o.yaw), n = Math.sin(o.yaw);
-      if (Math.abs(dx * c - dz * n) < width / 2 && Math.abs(dx * n + dz * c) < height / 2) y = Math.max(y, i * 0.0011 + o.thick);
-    });
+    for (const o of under) if (o.group.visible && covers(item, o)) y = Math.max(y, o.top);
     return y;
+  }
+  function covers(a, b) {
+    const dx = b.at.x - a.at.x, dz = b.at.z - a.at.z;
+    for (const yaw of [a.yaw, b.yaw]) for (const turn of [0, Math.PI / 2]) {
+      const x = Math.cos(yaw + turn), z = -Math.sin(yaw + turn);
+      const reach = (o) => (o.w * Math.abs(Math.cos(o.yaw) * x - Math.sin(o.yaw) * z) + o.h * Math.abs(Math.sin(o.yaw) * x + Math.cos(o.yaw) * z)) / 2;
+      if (Math.abs(dx * x + dz * z) > reach(a) + reach(b)) return false;
+    }
+    return true;
   }
   const hump3 = (q) => band(q, 0.1, 0.2) * (1 - band(q, 0.9, 0.95));
   function resize(w, h, dpr) {
@@ -573,5 +590,5 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     lay(was !== narrow || !path);
     plot();
   }
-  return { scene, camera, post, update, resize, setRows, setDesk, setCover, grab, drag, drop, click, hover: (x, y) => Boolean(pick(x, y)), view: () => view, views: () => [{ scene, camera }, inner], ready: true };
+  return { scene, camera, post, update, resize, setRows, setDesk, setCover, grab, drag, drop, click, hover: (x, y) => Boolean(pick(x, y)) || (phase.seg === "desk" && Boolean(things.find(x, y))), view: () => view, views: () => [{ scene, camera }, inner], ready: true };
 }

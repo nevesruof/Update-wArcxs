@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { Path, V3, aim, band, clamp, cue, ease, ease2, lift, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=18";
 
 const START = 0.12, SPAN = 0.74, TURN = 0.862;
 const COVER = "vec2 cover(vec2 uv, float t){ vec2 s = uAspect > t ? vec2(1.0, t/uAspect) : vec2(uAspect/t, 1.0); return (uv - 0.5)*s + 0.5; }";
@@ -157,7 +157,6 @@ export function createGames({ lite, calm, blank }) {
   // i pull the letters long, like road paint, so they read right from the height of a driver
   function paintName(name, s) {
     const lines = split(name), word = wordTexture(lines, (px) => tall(px, 800), 420, { pad: 0.03, leading: 1.1 });
-    word.texture.colorSpace = THREE.NoColorSpace;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { tWord: { value: word.texture }, tMap: s.u.tMap, uLit: { value: 0 }, uLift: s.u.uLift },

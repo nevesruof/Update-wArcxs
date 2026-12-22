@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=18";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -13,28 +13,33 @@ export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export const FONT = {
   brand: '"Michroma", system-ui, sans-serif',
-  tall: '"Archivo", "Arial Narrow", system-ui, sans-serif',
-  mono: '"Martian Mono", ui-monospace, monospace',
+  tall: '"Take Tall", "Arial Narrow", system-ui, sans-serif',
+  text: '"Take Text", system-ui, sans-serif',
+  mono: '"Take Mono", ui-monospace, monospace',
 };
-export const tall = (px, weight = 700) => `${weight} extra-condensed ${px}px ${FONT.tall}`;
-export const mono = (px, weight = 400) => `${weight} condensed ${px}px ${FONT.mono}`;
+// safari ignores the width keyword in a canvas font, so each width is a family of its own
+export const tall = (px, weight = 700) => `${weight} ${px}px ${FONT.tall}`;
+export const text = (px, weight = 400) => `${weight} ${px}px ${FONT.text}`;
+export const mono = (px, weight = 400) => `${weight} ${px}px ${FONT.mono}`;
 
 const meta = (name, fallback) => document.querySelector(`meta[name="${name}"]`)?.content || fallback;
 export const asset = (file) => meta("take-assets", "/assets/") + file;
 export const modelUrl = (name) => asset(`models/${name}${meta("take-models", ".glb")}`);
 
-export function canvasTexture(w, h, draw) {
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
+let gpu = null;
+export const useRenderer = (renderer) => { gpu = renderer; };
+// a phone gives the whole page one small budget for canvases and past it they stay blank without a warning,
+// so i draw, send it to the gpu and empty the canvas at once
+export function canvasTexture(w, h, draw, space = THREE.SRGBColorSpace) {
+  const c = document.createElement("canvas"), t = new THREE.CanvasTexture(c);
+  t.colorSpace = space; t.userData = { w, h };
   t.anisotropy = 8;
   t.userData.redraw = (...args) => {
-    const g = c.getContext("2d");
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, w, h);
-    draw(g, c, ...args);
+    c.width = w; c.height = h;
+    draw(c.getContext("2d"), c, ...args);
     t.needsUpdate = true;
+    gpu.initTexture(t);
+    c.width = c.height = 0;
   };
   t.userData.redraw();
   return t;
@@ -54,8 +59,8 @@ export function wordTexture(lines, font, px, { pad = 0.06, max = 4096, color = "
     g.font = font(px);
     g.fillStyle = color;
     lines.forEach((l, i) => g.fillText(l, left + px * pad, up + px * pad + i * step));
-  });
-  return { texture, aspect: w / h };
+  }, THREE.NoColorSpace);
+  return { texture, aspect: w / h, width: Math.ceil(w * k) };
 }
 
 export function rbox(w, h, d, r = 0.01, s = 3) {
@@ -104,7 +109,7 @@ function createDecoder() {
     tasks.clear();
   }
   try {
-    worker = new Worker(new URL("./mesh-worker.js?v=17", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=18", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const task = tasks.get(id);
       if (!task) return;
@@ -137,15 +142,29 @@ export async function loadBytes(url) {
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return bytes.buffer;
 }
+// the decoded picture is only needed until the gpu has its copy, and keeping both doubles what the car weighs
+function freeImages(scene) {
+  const owners = new Map();
+  scene.traverse((o) => { for (const m of [].concat(o.material || [])) for (const t of Object.values(m)) if (t?.isTexture) owners.set(t.source, (owners.get(t.source) || new Set()).add(t)); });
+  for (const [source, users] of owners) if (users.size === 1) [...users][0].onUpdate = () => source.data?.close?.();
+}
 export async function loadModel(url, early) {
   const loader = new GLTFLoader(), decoder = createDecoder();
   loader.setMeshoptDecoder(decoder);
   try {
     const bytes = (early && (await early)) || (await loadBytes(url));
-    return (await loader.parseAsync(bytes, "")).scene;
+    const { scene } = await loader.parseAsync(bytes, "");
+    freeImages(scene);
+    return scene;
   } finally {
     decoder.close();
   }
+}
+const library = new Map();
+// for a model that shows up in two rooms: one download, one copy in memory
+export function sharedModel(name) {
+  if (!library.has(name)) library.set(name, loadModel(modelUrl(name)).catch((error) => { library.delete(name); throw error; }));
+  return library.get(name);
 }
 export function fit(model, size, axis = "y") {
   const box = new THREE.Box3().setFromObject(model), s = box.getSize(V3());
