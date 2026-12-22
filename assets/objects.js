@@ -18,16 +18,6 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   lightCard(env, 1.6, 12, [-10, 0, 1], 0.015);
   lightCard(env, 14, 1, [0, 0.4, -11], 0.015);
   scene.environment = bakeEnv(renderer, env);
-  // i give the statue a room of its own to reflect, the white one makes chrome look like plaster
-  const studio = new THREE.Scene();
-  studio.add(new THREE.Mesh(new THREE.BoxGeometry(24, 14, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.055, 0.055, 0.06), side: THREE.BackSide })));
-  lightCard(studio, 9, 9, [0, -4, 0], 0.42, [1, 0.24, 0.05], [0, 0, 0.001]);
-  lightCard(studio, 5, 11, [-10, 3, 5], 5, [1, 0.96, 0.9]);
-  lightCard(studio, 1.2, 12, [5, 2, 10], 7, [1, 0.96, 0.9]);
-  lightCard(studio, 9, 2.4, [1, 6.6, 3], 4, [0.86, 0.93, 1]);
-  lightCard(studio, 6, 9, [10.5, 2, -3], 0.8, [1, 0.97, 0.93]);
-  const chromeEnv = bakeEnv(renderer, studio);
-
   const bend = 1.5, line = [[13, 0]];
   for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI * 0.5; line.push([bend - Math.sin(a) * bend, bend - Math.cos(a) * bend]); }
   line.push([0, WALL]);
@@ -98,20 +88,37 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   const pieces = window.takeProfile?.pieces || [];
   const spots = [
     { block: [3.4, 0.62, 2.5], z: 3.1, yaw: -0.42, word: [0.35, 2.85], load: () => loadModel(modelUrl("ps2")).then((m) => fit(m, 2.85, "x")) },
-    { block: [1.5, 1.75, 1.5], z: 3.0, yaw: 0.35, word: [0, 2.75], load: () => loadModel(modelUrl("walkman")).then((m) => fit(m, 2.1, "x")) },
-    { block: [2.3, 0.95, 2.3], z: 2.9, yaw: -0.3, word: [0, 3.1], orange: true, load: () => loadModel(modelUrl("mercury")).then(chrome) },
+    { block: [3.1, 1.05, 1.5], z: 3.0, yaw: 0.34, word: [0, 2.75], load: () => loadModel(modelUrl("hdd")).then(drive) },
+    { block: [2.3, 0.95, 2.3], z: 2.9, yaw: -0.3, word: [0, 3.1], orange: true, load: () => loadPorsche().then(steering) },
     { block: null, z: 0, yaw: 0, word: [0, 2.5], load: () => loadModel(modelUrl("huracan")).then(parked) },
     { block: [4.4, 0.3, 2.6], z: 2.9, yaw: -Math.PI / 2, word: [0.2, 2.75], load: () => loadPorsche().then(miniature) },
   ];
-  // a full figure would only be a small statue, so i let the block swallow him from the waist down
-  function chrome(model) {
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      o.geometry.computeVertexNormals();
-      o.material = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.1, envMap: chromeEnv, envMapIntensity: 1 });
-    });
-    const g = fit(model, 5.6, "y");
-    g.children[0].position.y -= 2.55;
+  const steel = new THREE.MeshStandardMaterial({ color: 0xb9b8b4, metalness: 1, roughness: 0.28 });
+  const lathe = (r, h, x, y, z, target) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), steel); m.position.set(x, y, z); target.add(m); return m; };
+  // it stands on its long edge the way an opened drive ends up on a bench, and the arm keeps looking for a track
+  let arm = null, platter = null;
+  function drive(model) {
+    model.rotation.x = Math.PI / 2;
+    arm = model.getObjectByName("arm"); platter = model.getObjectByName("platter");
+    // the baked shade belongs to a disc that stands still, on a mirror that spins it would go round with it
+    platter.traverse((o) => { if (o.isMesh && o.material.name === "mirror") { o.material.aoMap = null; o.material.roughness = 0.07; } });
+    return fit(model, 2.75, "x");
+  }
+  // the wheel comes out of the car that closes the shelf, so it costs no download and it is the same part to the last screw
+  let wheel = null;
+  const HUB = V3(0.288, 0.677, 0.259), RAKE = 0.206;
+  function steering(source) {
+    const g = new THREE.Group(), part = new THREE.Group(), box = new THREE.Box3(), own = new THREE.Box3();
+    source.children.forEach((m) => { if (/steer/i.test(m.material.name)) box.expandByObject(m); });
+    box.expandByScalar(0.03);
+    source.children.forEach((m) => { if (!box.containsBox(own.setFromObject(m))) return; const c = m.clone(); c.material = m.material.clone(); c.position.sub(HUB); part.add(c); });
+    const flat = new THREE.Group(), column = new THREE.Group();
+    part.rotation.y = Math.PI; flat.rotation.x = RAKE; flat.add(part); flat.scale.setScalar(8.6);
+    wheel = new THREE.Group(); wheel.add(flat);
+    column.add(wheel); column.rotation.x = -0.1; column.position.set(0, 1.62, 0.25);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 18, 60), steel); ring.position.z = -0.5; column.add(ring);
+    g.add(column);
+    lathe(0.05, 1.32, 0, 0.66, -0.25, g); lathe(0.3, 0.05, 0, 0.025, -0.25, g);
     return g;
   }
   function parked(model) {
@@ -178,7 +185,7 @@ export function createObjects({ renderer, lite, calm, prepare }) {
       shot(4, [[-0.6, 2.1, 13.4], [0, 3.1], 46], [[0.2, 1.8, 12.6], [0, 2.9], 46]);
     } else {
       shot(0, [[-1.9, 1.75, 10.4], [0.25, 2.05], 34], [[0.8, 1.6, 9.8], [0.15, 2.0], 34]);
-      shot(1, [[-1.3, 2.0, 9.6], [0, 2.6], 34], [[1.3, 2.3, 8.9], [0, 2.65], 33]);
+      shot(1, [[-0.9, 2.0, 9.9], [0.6, 2.35], 34], [[1.5, 2.3, 9.3], [0.7, 2.4], 33]);
       shot(2, [[-1.7, 1.15, 9.6], [0, 2.75], 34], [[1.4, 1.05, 8.6], [0, 2.8], 33]);
       shot(3, [[-2.1, 2.2, 9.3], [0.2, 2.6], 34], [[1.7, 2.7, 8.7], [0.1, 2.6], 34]);
       shot(4, [[-1.2, 1.7, 10.8], [0.1, 1.95], 34], [[0.2, 1.35, 9.9], [0, 1.75], 34]);
@@ -190,7 +197,7 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     path = new Path(keys);
     spots.forEach((spot, i) => {
       const room_ = n ? 3.5 : 4.1;
-      const from = [1.35, 2.3, 2.9, 0.6, 1.15][i], w = Math.min(n ? 8.3 - from : 8.7, room_ * spot.aspect), h = w / spot.aspect;
+      const from = [1.35, 1.9, 2.4, 0.6, 1.15][i], w = Math.min(n ? 8.3 - from : 8.7, room_ * spot.aspect), h = w / spot.aspect;
       spot.sign.scale.set(w, h, 1);
       spot.sign.rotation.z = n ? Math.PI / 2 : 0;
       spot.sign.position.set(i * STEP + (n ? 0 : spot.word[0]), n ? from + w / 2 : Math.max(spot.word[1], h / 2 + 0.55), 0.012);
@@ -215,8 +222,21 @@ export function createObjects({ renderer, lite, calm, prepare }) {
       if (i === 3) {
         if (Math.abs(spot.stand.rotation.z - yaw) > 1e-4) { spot.stand.rotation.z = yaw; moved = true; }
         spot.stand.position.set(3 * STEP, 2.75, 0.02);
-      } else if (Math.abs(spot.stand.rotation.y - yaw) > 1e-4) { spot.stand.rotation.y = yaw; moved = true; }
+      } else {
+        const turned = i === 2 ? spot.yaw + swing : yaw;
+        if (Math.abs(spot.stand.rotation.y - turned) > 1e-4) { spot.stand.rotation.y = turned; moved = true; }
+      }
     });
+    if (at === 1 && arm && !calm) {
+      platter.rotation.y = t * 2.6;
+      const beat = Math.floor(t * 1.4), track = (k) => Math.sin(k * 12.9898) * 0.11 - 0.02, k = ease(clamp((t * 1.4 - beat) * 5));
+      if (k < 1) moved = true;
+      arm.rotation.y = track(beat - 1) + (track(beat) - track(beat - 1)) * k;
+    }
+    if (at === 2 && wheel) {
+      const lock = clamp((own - 0.5) * 0.7, -0.35, 0.35) + (calm ? 0 : turn.x * -9);
+      if (Math.abs(wheel.rotation.z - lock) > 1e-4) { wheel.rotation.z = lock; moved = true; }
+    }
 
     const v = path.at(q);
     if (p < 0) v.pos.z += -p * 1.6;

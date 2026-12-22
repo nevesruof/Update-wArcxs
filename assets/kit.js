@@ -178,14 +178,14 @@ export function mirrorFloor({ w, d, y = 0, ground, uniforms = {}, scale = 0.5, s
       fragmentShader: `
         uniform sampler2D tDiffuse; uniform float uMirror; uniform vec3 uMirrorTint;
         varying vec4 vProj; varying vec3 vWorld;
-        float mirrorK = 1.0;
+        float mirrorK = 1.0; vec2 mirrorShift = vec2(0.0);
         ${NOISE}
         ${ground}
         void main(){
           vec4 g = ground(vWorld);
           vec3 v = normalize(cameraPosition - vWorld);
           float fres = 0.05 + 0.95*pow(1.0 - clamp(v.y, 0.0, 1.0), 4.0);
-          vec2 uv = vProj.xy/vProj.w;
+          vec2 uv = vProj.xy/vProj.w + mirrorShift;
           float spread = g.a*0.02;
           vec3 r = texture2D(tDiffuse, uv, 1.0 + g.a*1.5).rgb*1.6;
           float sum = 1.6;

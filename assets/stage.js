@@ -93,13 +93,12 @@ class Director extends Pass {
     this.shot = { a: null, b: null, mode: 0, k: 0 };
     this.uniforms = {
       tA: { value: this.a.texture }, tB: { value: this.b.texture }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 },
-      uScanY: { value: 0.5 }, uScanA: { value: 0 }, uResY: { value: 1 },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `
-        uniform sampler2D tA, tB; uniform int uMode; uniform float uK, uAspect, uAt, uScanY, uScanA, uResY; varying vec2 vUv;
+        uniform sampler2D tA, tB; uniform int uMode; uniform float uK, uAspect, uAt; varying vec2 vUv;
         void main(){
           vec3 col;
           if (uMode == 0) col = texture2D(tA, vUv).rgb;
@@ -120,12 +119,9 @@ class Director extends Pass {
             vec3 hot = mix(red*2.2, texture2D(tB, vUv).rgb, smoothstep(0.02, 0.32, uK));
             col = d < half_ ? mix(texture2D(tA, vUv).rgb, hot, ends) : texture2D(tA, vUv).rgb*(1.0 - smoothstep(0.0, 0.25, uK)) + red*glow*ends*0.9;
           }
-          if (uScanA > 0.001) {
-            float dy = (vUv.y - uScanY)*uResY, ends = smoothstep(0.0, 0.08, vUv.x)*smoothstep(1.0, 0.92, vUv.x);
-            col += vec3(1.0, 0.36, 0.12)*uScanA*ends*(exp(-dy*dy/1.6)*1.4 + exp(-dy*dy/260.0)*0.12);
-          }
           // one bad pixel is enough for the bloom to turn the whole frame black
           if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+          col = min(col, vec3(14.0));
           gl_FragColor = vec4(col, 1.0);
         }`,
     }));
@@ -149,10 +145,15 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 1.0);
 for (const target of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) target.depthBuffer = false;
 composer.addPass(bloom);
 const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAspect: { value: 1 }, uK: { value: 0.22 }, uCA: { value: 1 }, uTime: { value: 0 }, uVig: { value: 1 }, uGrain: { value: 0.03 }, uFade: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uAspect: { value: 1 }, uK: { value: 0.22 }, uCA: { value: 1 }, uTime: { value: 0 }, uVig: { value: 1 }, uGrain: { value: 0.03 }, uFade: { value: 0 }, uPulse: { value: new THREE.Vector4(0.5, 0.5, 0, 0) } },
   vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uAspect, uK, uCA, uTime, uVig, uGrain, uFade; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uAspect, uK, uCA, uTime, uVig, uGrain, uFade; uniform vec4 uPulse; varying vec2 vUv;
+    vec2 pulse(vec2 uv, float k){
+      vec2 q = (uv - uPulse.xy)*vec2(uAspect, 1.0);
+      float r = length(q) + 0.0001, x = (r - uPulse.z)/0.36;
+      return uv - q/r*uPulse.w*k*x*exp(-x*x)*1.6/vec2(uAspect, 1.0);
+    }
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
     vec2 barrel(vec2 uv, float k){
       vec2 d = (uv-0.5)*vec2(uAspect,1.0);
@@ -165,9 +166,11 @@ const lens = new ShaderPass({
       float r = length(d*vec2(uAspect,1.0));
       float ca = uCA*0.006*r*r;
       vec3 col;
-      col.r = texture2D(tDiffuse, barrel(vUv, uK*(1.0+ca*8.0))).r;
-      col.g = texture2D(tDiffuse, barrel(vUv, uK)).g;
-      col.b = texture2D(tDiffuse, barrel(vUv, uK*(1.0-ca*8.0))).b;
+      vec2 a = vUv, b = vUv, c = vUv;
+      if (uPulse.w > 0.0005) { a = pulse(vUv, 1.07); b = pulse(vUv, 1.0); c = pulse(vUv, 0.93); }
+      col.r = texture2D(tDiffuse, barrel(a, uK*(1.0+ca*8.0))).r;
+      col.g = texture2D(tDiffuse, barrel(b, uK)).g;
+      col.b = texture2D(tDiffuse, barrel(c, uK*(1.0-ca*8.0))).b;
       col *= mix(1.0, smoothstep(1.25, 0.2, length(d*vec2(uAspect*0.9,1.0))*1.35), uVig);
       col += (hash(vUv*1000.0 + uTime) - 0.5)*uGrain*(0.4 + col);
       col *= 1.0 - uFade;
@@ -177,19 +180,27 @@ const lens = new ShaderPass({
 composer.addPass(lens);
 composer.addPass(new OutputPass());
 
+const nextFrame = () => new Promise(requestAnimationFrame);
+const quiet = async () => { while (hall.igniting) await nextFrame(); };
 // i compile against the buffer the rooms really draw into: three keys its programs by it, and a wrong guess compiles twice
 async function prepare(object, camera, scene = null) {
-  await new Promise(idle);
+  await quiet();
   const prev = renderer.getRenderTarget(), hidden = [], textures = new Set();
   object.traverse((o) => {
     if (!o.visible && !o.isLight) { hidden.push(o); o.visible = true; }
     for (const m of [].concat(o.material || [])) for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.image) textures.add(v);
   });
-  let job;
-  try { renderer.setRenderTarget(director.b); job = renderer.compileAsync(object, camera, scene); }
+  let pending = [];
+  try { renderer.setRenderTarget(director.b); pending = [...renderer.compile(object, camera, scene)]; }
   finally { hidden.forEach((o) => { o.visible = false; }); renderer.setRenderTarget(prev); }
-  await job.catch(() => {});
-  for (const t of textures) { await new Promise(idle); renderer.initTexture(t); }
+  // three's compileAsync never answers if a material is disposed halfway, and the captures do that when the list changes
+  while ((pending = pending.filter((m) => renderer.properties.get(m).currentProgram?.isReady() === false)).length) await nextFrame();
+  // waiting for an idle moment per texture kept the car hidden for half a minute, so i give uploads a slice of every frame
+  let since = performance.now();
+  for (const t of textures) {
+    if (performance.now() - since > 5) { await nextFrame(); since = performance.now(); }
+    renderer.initTexture(t);
+  }
 }
 const shared = { renderer, coarse, software, lite, calm, blank, prepare, markGeometry: null };
 const hall = createHall(shared);
@@ -236,7 +247,7 @@ const plan = {
   skell: (p) => ({ a: ["skell", "skell", p] }),
   games: (p) => ({ a: ["games", "games", p], b: p > 0.9 ? ["objects", "objects", band(p, 0.9, 1) - 1] : null, mode: SLIT, k: band(p, 0.905, 1) }),
   objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
-  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.95 ? ["hall", "cover", 0] : null, mode: LINE, k: band(p, 0.955, 1) }),
+  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["hall", "cover", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
   listening: (p) => ({ a: ["hall", "cover", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
   desk: (p) => ({ a: ["desk", "desk", p] }),
   links: (p) => ({ a: ["desk", "links", p] }),
@@ -247,7 +258,7 @@ const S = { ignited: false, at: 0 };
 function pose([name, seg, p], t, dt) {
   const it = rooms[name];
   if (!it) return null;
-  if (seg === "kv") { const scan = it.updateKv(p, t, dt, pointer, S.ignited || calm); director.uniforms.uScanY.value = scan.y; director.uniforms.uScanA.value = scan.a; }
+  if (seg === "kv") it.updateKv(p, t, dt, pointer, S.ignited || calm);
   else if (seg === "cover") it.updateCovers(p, t, pointer);
   else it.update(seg, p, t, dt, pointer);
   return it;
@@ -255,7 +266,6 @@ function pose([name, seg, p], t, dt) {
 let segment = "";
 function show(flow, t, dt) {
   const shot = (plan[flow.name] || plan.kv)(flow.p);
-  director.uniforms.uScanA.value = 0;
   const k = shot.b ? shot.k : 0;
   const b = shot.b && k > 0 ? pose(shot.b, t, dt) : null;
   const a = !b || k < 1 ? pose(shot.a, t, dt) : null;
@@ -271,10 +281,11 @@ function show(flow, t, dt) {
   lens.uniforms.uGrain.value = blend("grain");
   lens.uniforms.uFade.value = a || b ? blend("fade") : 1;
   lens.uniforms.uTime.value = t % 100;
+  lens.uniforms.uPulse.value.set(hall.pulse.x, hall.pulse.y, hall.pulse.r, a === hall && flow.name === "kv" ? hall.pulse.a : 0);
   if (flow.name !== segment) {
     segment = flow.name;
     html.dataset.room = segment;
-    (ahead[segment] || []).forEach((name) => S.ignited && room(name));
+    if (S.ignited) [shot.a[0], ...(ahead[segment] || [])].forEach(room);
   }
 }
 function viewOf(it) { return it.view ? it.view() : it; }
@@ -288,7 +299,6 @@ function resize() {
   composer.setSize(w, h);
   bloom.setSize(Math.round(w * DPR * 0.5), Math.round(h * DPR * 0.5));
   lens.uniforms.uAspect.value = director.uniforms.uAspect.value = w / h;
-  director.uniforms.uResY.value = h * DPR;
   Object.values(rooms).forEach((it) => it.resize(w, h, DPR));
 }
 
@@ -302,7 +312,7 @@ function pace(dt, now) {
   resize();
 }
 
-let last = performance.now(), frameId = 0, primed = 0;
+let last = performance.now(), frameId = 0;
 function frame(now) {
   if (document.hidden) return;
   frameId = requestAnimationFrame(frame);
@@ -312,8 +322,6 @@ function frame(now) {
   pointer.y += (pointer.ty - pointer.y) * 0.06;
   const flow = window.takeScroll || { name: "kv", p: 0, y: 0 };
   show(flow, now / 1000, dt);
-  // the intro covers the canvas, so after a few warm-up frames i stop drawing and only keep the logic running
-  if (!S.ignited && !calm && ++primed > 3) return;
   composer.render(dt);
   pace(dt, now);
 }
@@ -363,7 +371,9 @@ addEventListener("pointerup", (e) => {
   rooms.desk?.drop();
   touch.on = false;
   html.classList.remove("dragging");
-  if (click) rooms[{ skell: "skell", desk: "desk" }[at().name]]?.click?.(e.clientX, e.clientY);
+  if (!click) return;
+  if (at().name === "kv") hall.touch(e.clientX, e.clientY);
+  else rooms[{ skell: "skell", desk: "desk" }[at().name]]?.click?.(e.clientX, e.clientY);
 });
 let hoverFrame = 0;
 addEventListener("pointermove", (e) => {
@@ -379,16 +389,8 @@ const api = {
   ignite() {
     if (S.ignited) return;
     S.ignited = true;
-    const gate = document.getElementById("ignite");
-    const art = gate?.querySelector(".ign-art .m"), cut = gate?.querySelector(".ign-art .cut");
-    const r = art?.getBoundingClientRect(), c = cut?.getBoundingClientRect();
-    const drawn = r && r.width > 4;
-    const rig = drawn ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2, h: r.height } : { cx: innerWidth / 2, cy: innerHeight * 0.44, h: Math.min(innerWidth * 0.84, innerHeight * 0.64) * 0.7 };
-    rig.lineY = c && c.width > 4 ? c.top + c.height / 2 : rig.cy - rig.h * 0.1;
-    hall.ignite(rig, Boolean(drawn && !gate.classList.contains("quick")));
-    cue("ignite");
+    hall.ignite(Boolean(document.getElementById("ignite")?.classList.contains("quick")));
     settled = performance.now() + 9000;
-    room("skell").then(() => setTimeout(() => { room("games"); room("garage"); }, 2500));
   },
   skell: (items) => fill("skell", items),
   playing: (items) => fill("playing", items),
@@ -407,5 +409,11 @@ async function boot() {
   window.stageQueue = [];
   html.classList.add("stage-on");
   frameId = requestAnimationFrame(frame);
+  // while the visitor is still at the water i fetch and unpack what comes next, the car first because it is the heaviest
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=16");
+  fetchPorsche();
+  await room("skell");
+  await quiet();
+  loadPorsche().then(() => quiet()).then(() => room("garage")).then(() => room("games"));
 }
 boot();

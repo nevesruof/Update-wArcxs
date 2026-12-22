@@ -1,16 +1,19 @@
 import * as THREE from "./vendor/three-r170.js?v=16";
-import { asset, loadModel, V3 } from "./kit.js?v=16";
+import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=16";
 
 export const LENGTH = 4.57;
 // the garage opens on this shot and the shelf ends on it, that is what hides the change of scale
 export const PROFILE = { pos: [7.8, 0.92, 0.15], look: [0, 0.7, 0.05], fov: 31 };
 
-let job = null;
+let job = null, bytes = null;
 const carFile = () => document.querySelector('meta[name="take-car"]')?.content || "car.glb";
+
+// the download can start long before anyone needs the car, unpacking it waits for a calm moment
+export const fetchPorsche = () => (bytes ||= loadBytes(asset(carFile())).catch(() => null));
 
 // i flatten the car into plain meshes that sit in metres, nose towards +z, so every part can move on its own
 async function open() {
-  const model = await loadModel(asset(carFile()));
+  const model = await loadModel(asset(carFile()), fetchPorsche());
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model), size = box.getSize(V3());
   const k = LENGTH / Math.max(size.x, size.z), c = box.getCenter(V3());
@@ -25,38 +28,9 @@ async function open() {
     world.decompose(mesh.position, mesh.quaternion, mesh.scale);
     mesh.updateMatrix();
     dress(mesh.material);
-    if (mesh.material.name === "EXT_Carpaint_Inst") polish(mesh.geometry);
     root.add(mesh);
   }
   return root;
-}
-// the file keeps its normals in 8 bits and a thin light turns that into kinks, so i work them out again from the shape
-function polish(g) {
-  const p = g.attributes.position, old = g.attributes.normal, index = g.index, n = p.count;
-  const O = new Float32Array(n * 3), N = new Float32Array(n * 3), a = V3(), b = V3(), c = V3();
-  for (let i = 0; i < n; i++) { a.fromBufferAttribute(old, i).normalize().toArray(O, i * 3); }
-  const dot = (A, i, B, j) => A[i * 3] * B[j * 3] + A[i * 3 + 1] * B[j * 3 + 1] + A[i * 3 + 2] * B[j * 3 + 2];
-  const settle = (A) => { for (let i = 0; i < A.length; i += 3) { const l = Math.hypot(A[i], A[i + 1], A[i + 2]) || 1; A[i] /= l; A[i + 1] /= l; A[i + 2] /= l; } return A; };
-  for (let t = 0; t < index.count; t += 3) {
-    const v = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    a.fromBufferAttribute(p, v[0]); b.fromBufferAttribute(p, v[1]).sub(a); c.fromBufferAttribute(p, v[2]).sub(a); b.cross(c);
-    const l = b.length() || 1;
-    for (const i of v) if ((b.x * O[i * 3] + b.y * O[i * 3 + 1] + b.z * O[i * 3 + 2]) / l > 0.6) { N[i * 3] += b.x; N[i * 3 + 1] += b.y; N[i * 3 + 2] += b.z; }
-  }
-  for (let i = 0; i < n; i++) if (!N[i * 3] && !N[i * 3 + 1] && !N[i * 3 + 2]) N.set(O.subarray(i * 3, i * 3 + 3), i * 3);
-  const spots = new Map();
-  for (let i = 0; i < n; i++) { const key = `${p.array[i * p.itemSize]}|${p.array[i * p.itemSize + 1]}|${p.array[i * p.itemSize + 2]}`; if (spots.has(key)) spots.get(key).push(i); else spots.set(key, [i]); }
-  const seam = (A) => { const out = A.slice(); for (const list of spots.values()) if (list.length > 1) for (const i of list) for (const j of list) if (i !== j && dot(O, i, O, j) > 0.85) for (let k = 0; k < 3; k++) out[i * 3 + k] += A[j * 3 + k]; return settle(out); };
-  let now = seam(N);
-  for (let pass = 0; pass < 3; pass++) {
-    const next = now.slice();
-    for (let t = 0; t < index.count; t += 3) for (let e = 0; e < 3; e++) {
-      const i = index.getX(t + e), j = index.getX(t + ((e + 1) % 3));
-      if (dot(now, i, now, j) > 0.93) for (let k = 0; k < 3; k++) { next[i * 3 + k] += now[j * 3 + k] * 0.35; next[j * 3 + k] += now[i * 3 + k] * 0.35; }
-    }
-    now = seam(settle(next));
-  }
-  g.setAttribute("normal", new THREE.BufferAttribute(now, 3));
 }
 function dress(m) {
   if (m.userData.dressed) return;
