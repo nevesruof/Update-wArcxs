@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { Reflector } from "./vendor/three-r170.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { Reflector } from "./vendor/three-r170.js?v=18";
 
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
@@ -331,6 +331,7 @@ export function createLinks({ lite, calm }) {
       line.mirror.material.uniforms.uAccent.value.setRGB(...ac);
     }
     t.needsUpdate = true;
+    t.onUpdate = () => { c.width = c.height = 0; };
     line.aspect = W / Hh;
   }
   function fit(g, text, max) {

@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, NOISE, rbox, tall, wordTexture } from "./kit.js?v=17";
-import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=18";
+import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=18";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 11, SUN = 7.6, SKY = 0.85;
 
@@ -83,14 +83,15 @@ export function createObjects({ renderer, lite, calm, prepare }) {
         float pit = smoothstep(0.8, 0.88, vnoise(q*58.0))*smoothstep(0.35, 0.65, vnoise(q*2.0));
         diffuseColor.rgb *= (0.8 + 0.34*fbm(q*2.4))*(0.95 + 0.1*vnoise(q*190.0))*(1.0 - 0.55*pit);`);
   };
-  const orange = new THREE.MeshStandardMaterial({ color: 0xff4a12, roughness: 0.62, envMapIntensity: 0.55 });
+  const slate = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.36, metalness: 0.2, envMapIntensity: 0.6 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xe4e5e8, roughness: 0.09, metalness: 1, envMapIntensity: 1.25 });
 
   const pieces = window.takeProfile?.pieces || [];
   const spots = [
     { block: [3.4, 0.62, 2.5], z: 3.1, yaw: -0.42, word: [0.35, 2.85], load: () => loadModel(modelUrl("ps2")).then((m) => fit(m, 2.85, "x")) },
     { block: [3.1, 1.05, 1.5], z: 3.0, yaw: 0.34, word: [0, 2.75], load: () => loadModel(modelUrl("hdd")).then(drive) },
-    { block: [2.3, 0.95, 2.3], z: 2.9, yaw: -0.3, word: [0, 3.1], orange: true, load: () => loadPorsche().then(steering) },
-    { block: null, z: 0, yaw: 0, word: [0, 2.5], load: () => loadModel(modelUrl("huracan")).then(parked) },
+    { block: [2.3, 0.95, 2.3], z: 2.9, yaw: -0.3, word: [0, 3.1], dark: true, load: () => loadPorsche().then(steering) },
+    { block: null, z: 0, yaw: 0, word: [0, 2.5], load: () => sharedModel("huracan").then((m) => parked(m.clone(true))) },
     { block: [4.4, 0.3, 2.6], z: 2.9, yaw: -Math.PI / 2, word: [0.2, 2.75], load: () => loadPorsche().then(miniature) },
   ];
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9b8b4, metalness: 1, roughness: 0.28 });
@@ -118,7 +119,7 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     column.add(wheel); column.rotation.x = -0.1; column.position.set(0, 1.62, 0.25);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 18, 60), steel); ring.position.z = -0.5; column.add(ring);
     g.add(column);
-    lathe(0.05, 1.32, 0, 0.66, -0.25, g); lathe(0.3, 0.05, 0, 0.025, -0.25, g);
+    lathe(0.05, 1.32, 0, 0.66, -0.25, g); lathe(0.3, 0.05, 0, 0.025, -0.25, g); g.traverse((o) => { if (o.material === steel) o.material = chrome; });
     return g;
   }
   function parked(model) {
@@ -141,16 +142,16 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     const x = i * STEP, top = spot.block ? spot.block[1] : 0;
     spot.top = V3(x, top, spot.z);
     if (spot.block) {
-      const b = new THREE.Mesh(rbox(...spot.block, 0.012, 2), spot.orange ? orange : concrete);
-      b.position.set(x, top / 2, spot.z);
-      b.castShadow = b.receiveShadow = true;
-      scene.add(b);
+      const [w, h, d] = spot.block, slab = (sw, sh, sd, y, material) => {
+        const b = new THREE.Mesh(rbox(sw, sh, sd, 0.012, 2), material);
+        b.position.set(x, y, spot.z); b.castShadow = b.receiveShadow = true; scene.add(b);
+      };
+      if (spot.dark) { slab(w, h - 0.17, d, (h - 0.17) / 2, slate); slab(w - 0.05, 0.05, d - 0.05, h - 0.145, chrome); slab(w, 0.12, d, h - 0.06, slate); } else slab(w, h, d, h / 2, concrete);
     }
     spot.stand = new THREE.Group();
     spot.stand.position.copy(spot.top);
     scene.add(spot.stand);
     const word = wordTexture([(pieces[i]?.word || "").toUpperCase() || " "], (px) => tall(px, 800), 900, { pad: 0.02 });
-    word.texture.colorSpace = THREE.NoColorSpace;
     spot.aspect = word.aspect;
     spot.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b0a09, alphaMap: word.texture, transparent: true, depthWrite: false }));
     spot.sign.position.set(x, 3, 0.012);

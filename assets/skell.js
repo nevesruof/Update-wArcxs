@@ -1,310 +1,134 @@
-import * as THREE from "./vendor/three-r170.js?v=17";
-import { SVGLoader } from "./vendor/three-r170.js?v=17";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, lift, lightCard, mix, NOISE, screenMaterial, shape } from "./kit.js?v=17";
-import { COLS, R, ROWH } from "./hall.js?v=17";
+import * as THREE from "./vendor/three-r170.js?v=18";
+import { Path, V3, aim, asset, band, canvasTexture, clamp, cue, ease, ease2, loadBytes, mix, screenMaterial, shape } from "./kit.js?v=18";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=18";
 
-const NX = 78, NZ = 80, Z0 = 20, DEEP = 9, SCALE = 2;
-const FROM = V3(0, 21, 15);
-const SPOTS = [
-  { pos: V3(9.4, 7.7, -21), ry: -0.72, s: 1.3 },
-  { pos: V3(-9.2, 5.6, -33), ry: 0.52, s: 0.8 },
-  { pos: V3(0, 6.4, -45), ry: 0, s: 1 },
+// skell happens in the same room as TAKE: the wall turns over and each capture becomes the place, with the emblem standing in it.
+// what the emblem is made of comes from the captures too, dark chrome in the first world and glass in the second
+const WORLDS = [
+  { ink: [0.95, 0.93, 1.0], word: 0.62 },
+  { ink: [1.0, 0.93, 0.78], word: 0.66 },
+  { ink: [0, 0, 0], word: 0 },
 ];
-const GLYPH = {
-  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
-  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
-  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
-  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
-};
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-function noise(x, y) {
-  const i = Math.floor(x), j = Math.floor(y), f = ease(x - i), g = ease(y - j);
-  return mix(mix(hash(i, j), hash(i + 1, j), f), mix(hash(i, j + 1), hash(i + 1, j + 1), f), g);
-}
-const river = (z) => Math.sin(z * 0.16) * 2.4 + Math.sin(z * 0.07 + 1) * 1.6;
+const ACT = [[-1, -0.24], [0.34, 0.52], [0.74, 0.88]];
 
-function land() {
-  const cells = [], at = new Map(), word = "SKELL", left = -Math.floor((word.length * 6 - 1) / 2);
-  const inked = new Set();
-  [...word].forEach((ch, n) => GLYPH[ch].forEach((row, j) => [...row].forEach((bit, i) => {
-    if (bit === "1") for (let d = 0; d < 2; d++) inked.add(`${left + n * 6 + i}|${-7 + j * 2 + d}`);
-  })));
-  for (let iz = 0; iz < NZ; iz++) for (let ix = 0; ix < NX; ix++) {
-    const x = ix - NX / 2 + 0.5, z = Z0 - iz + 0.5;
-    const ex = Math.abs(x) / (NX / 2), ez = Math.max((z - 11) / 9, (-z - 44) / 16, 0);
-    if (Math.max(ex, ez) + (noise(x * 0.35, z * 0.35) - 0.5) * 0.5 > 0.9) continue;
-    const gx = Math.round(x - 0.5), gz = Math.round(z - 0.5), ink = inked.has(`${gx}|${gz}`);
-    const far = band(-z, 9, 22), off = Math.abs(x - river(z));
-    const hills = (noise(x * 0.09 + 7, z * 0.09) * 9 + noise(x * 0.23, z * 0.23) * 3) * ease(band(off, 3.5, 15)) * far;
-    const plain = noise(x * 0.17, z * 0.17) > 0.62 && Math.abs(x) > 17 ? 1 : 0;
-    const lava = far > 0.1 && off < 1.6 + noise(z * 0.3, 3) * 1.2 && z > -52;
-    // nothing grows between a screen and whoever stands in front of it
-    let roof = 99, wash = 0;
-    for (const { pos, ry, s } of SPOTS) {
-      const dx = x - pos.x, dz = z - pos.z, out = dx * Math.sin(ry) + dz * Math.cos(ry), side = Math.abs(dx * Math.cos(ry) - dz * Math.sin(ry));
-      if (out > -1.5 && out < 17 && side < 5.2 * s + 2.4) { roof = 1; if (out > 0) wash = Math.max(wash, Math.exp(-out / (4.2 * s)) * (1 - band(side, 4.4 * s, 5.2 * s + 2.4))); }
-    }
-    const top = ink ? 3 : lava ? -1 : Math.min(roof + (hash(x, z) > 0.7 ? 1 : 0), Math.round(far > 0 ? hills : plain));
-    const cell = { x, z, top, ink, lava, wash, glow: 0, spill: 0, shade: 1 };
-    at.set(`${ix}|${iz}`, cell); cell.ix = ix; cell.iz = iz;
-    cells.push(cell);
+// the emblem comes as half a relief, places, heights, normals and triangles in a row, and its other half is the mirror
+function relief(buf) {
+  const REACH = 0.6, head = new DataView(buf), nv = head.getUint32(0, true), nt = head.getUint32(4, true), top = head.getFloat32(8, true);
+  const xy = new Int16Array(buf, 12, nv * 2), zz = new Uint16Array(buf, 12 + nv * 4, nv), nn = new Int16Array(buf, 12 + nv * 6, nv * 3), idx = new Uint16Array(buf, 12 + nv * 12, nt * 3);
+  const pos = new Float32Array(nv * 6), nor = new Float32Array(nv * 6), ind = new Uint16Array(nt * 6);
+  for (let i = 0; i < nv; i++) for (const [at, side] of [[i, 1], [nv + i, -1]]) {
+    pos.set([(xy[i * 2] / 32767) * REACH, (xy[i * 2 + 1] / 32767) * REACH, (zz[i] / 65535) * top * side], at * 3);
+    nor.set([nn[i * 3] / 32767, nn[i * 3 + 1] / 32767, (nn[i * 3 + 2] / 32767) * side], at * 3);
   }
-  for (const c of cells) {
-    let higher = 0;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = at.get(`${c.ix + dx}|${c.iz + dz}`); if (n && n.top > c.top) higher += Math.min(2, n.top - c.top); }
-    c.shade = 1 - Math.min(0.7, higher * 0.075);
-    if (c.lava) continue;
-    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) { const n = at.get(`${c.ix + dx}|${c.iz + dz}`); if (n?.lava) c.glow = Math.max(c.glow, 1 - Math.hypot(dx, dz) / 5.5); if (n?.ink) c.spill += Math.exp(-Math.hypot(dx, dz) * 0.8) * 0.42; }
-  }
-  return cells;
+  for (let t = 0; t < nt; t++) { const [a, b, c] = idx.subarray(t * 3, t * 3 + 3); ind.set([a, b, c, nv + a, nv + c, nv + b], t * 6); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  g.setIndex(new THREE.BufferAttribute(ind, 1));
+  return g;
+}
+// the word has to be as tall as the sky, so i draw its letters to measure instead of stretching a font
+function drawName(g, c, wide) {
+  const W = c.width, H = c.height, gap = W * (wide ? 0.026 : 0.034), cw = (W - gap * 4) / 5, s = cw * (wide ? 0.27 : 0.29), b = s * (wide ? 0.92 : 0.96);
+  g.fillStyle = g.strokeStyle = "#fff";
+  const at = (i) => i * (cw + gap), bar = (x, y, w, h) => g.fillRect(x, y, w, h), poly = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); };
+  const x0 = s / 2, x1 = cw - s / 2, r = (x1 - x0) / 2, m = cw / 2;
+  g.lineWidth = s; g.beginPath();
+  g.moveTo(x1, H * 0.29); g.lineTo(x1, s / 2 + r); g.arc(m, s / 2 + r, r, 0, Math.PI, true); g.lineTo(x0, H * 0.33);
+  g.bezierCurveTo(x0, H * 0.5, x1, H * 0.5, x1, H * 0.67);
+  g.lineTo(x1, H - s / 2 - r); g.arc(m, H - s / 2 - r, r, 0, Math.PI); g.lineTo(x0, H * 0.71); g.stroke();
+  const k = at(1), t = s * 1.12, joint = H * 0.56;
+  bar(k, 0, s, H);
+  poly([k + cw - t, 0], [k + cw, 0], [k + s, joint + (t * joint) / (cw - s)], [k + s, joint * ((cw - t - s) / (cw - s)) + 0.02 * H]);
+  poly([k + s + (cw - s) * 0.18, joint * 0.86], [k + s + (cw - s) * 0.18 + t, joint * 0.6], [k + cw, H], [k + cw - t, H]);
+  const e = at(2);
+  bar(e, 0, s, H); bar(e, 0, cw, b); bar(e, H - b, cw, b); bar(e, H * 0.47 - b / 2, cw * 0.86, b);
+  for (const l of [at(3), at(4)]) { bar(l, 0, s, H); bar(l, H - b, cw, b); }
 }
 
-export function createSkell({ renderer, lite, calm, blank, hall }) {
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
-  const post = { bloom: 0.34, k: 0.05, ca: 0.6, vig: 1, grain: 0.03, fade: 0 };
-  const SUN = V3(0, 0.4, -1).normalize();
-
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 32), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { uSun: { value: SUN }, uDay: { value: 1 } },
-    vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }",
-    fragmentShader: `
-      uniform vec3 uSun; uniform float uDay; varying vec3 vDir;
-      ${NOISE}
-      void main(){
-        vec3 d = normalize(vDir), right = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), top = cross(right, uSun);
-        float up = max(d.y, 0.0), ahead = dot(d, uSun);
-        vec2 q = vec2(dot(d, right), dot(d, top))/max(ahead, 0.05), e = abs(q) - 0.165;
-        float edge = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0), front = step(0.05, ahead);
-        // a square sun, eclipsed: the light only leaks past its edge and leans to one corner
-        float lean = 0.05 + 1.5*pow(smoothstep(-0.3, 0.24, -q.x*0.6 - q.y), 1.6);
-        float veil = 0.75 + 0.5*fbm(q*5.0 + 3.0);
-        vec3 c = vec3(0.0025, 0.0028, 0.0034) + vec3(0.36, 0.085, 0.018)*exp(-up*19.0)*smoothstep(0.1, 1.0, ahead)*0.4;
-        c += (vec3(1.0, 0.3, 0.06)*exp(-max(edge, 0.0)*13.0)*0.2 + vec3(0.6, 0.12, 0.02)*exp(-max(edge, 0.0)*5.0)*0.045)*step(0.0, edge)*lean*veil*front;
-        c += vec3(1.0, 0.5, 0.2)*exp(-pow((edge - 0.002)/0.0022, 2.0))*(0.25 + 6.0*lean)*front;
-        gl_FragColor = vec4(c*uDay*smoothstep(-0.02, 0.01, d.y), 1.0);
-      }`,
-  }));
-  scene.add(sky);
-
-  const cells = land(), count = cells.length;
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const data = { from: new Float32Array(count * 4), lit: new Float32Array(count * 2), kind: new Float32Array(count * 4) };
-  const split = COLS * 3, tiles = [];
-  for (let j = 0; j < 14; j++) for (let i = -18; i < 18; i++) tiles.push({ th: ((i + 0.5) / split) * Math.PI * 2, y: (j + 0.5) * (ROWH / 2) - 2.15 });
-  const landing = cells.filter((c) => c.ink || (Math.abs(c.x) < 17 && Math.abs(c.z) < 9)).sort((a, b) => b.ink - a.ink || Math.abs(a.x) + Math.abs(a.z) * 1.6 - Math.abs(b.x) - Math.abs(b.z) * 1.6).slice(0, tiles.length);
-  const blockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0 });
-  const own = { uK: { value: 0 }, uTime: { value: 0 }, uWord: hall.tile.tWord, uWordBox: hall.tile.uWordBox, uLava: { value: 1 }, uInk: { value: 0 }, uOpen: { value: 0 }, uCrust: { value: new THREE.Vector2(10, 38) } };
-  blockMaterial.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, own);
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-      attribute vec4 aFrom; attribute vec4 aKind; uniform float uK; uniform vec4 uWordBox;
-      varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying float vUp; varying vec2 vWall;`)
-      .replace("#include <beginnormal_vertex>", `
-        vec3 end = vec3(instanceMatrix[3]); float tall = instanceMatrix[1][1];
-        float delay = aKind.x, wall = step(-900.0, aFrom.w);
-        float k = clamp(uK*1.9 - delay*0.9, 0.0, 1.0); k = k*k*(3.0 - 2.0*k);
-        vec3 objectNormal = normal; vec3 spot = end + position*vec3(1.0, tall, 1.0);
-        if (k < 1.0 && wall > 0.5) {
-          float yaw = -aFrom.w*(1.0 - k), lie = 1.5708*(1.0 - smoothstep(0.08, 0.92, k)), grown = smoothstep(0.84, 1.0, k);
-          mat3 face = mat3(cos(yaw), 0.0, -sin(yaw), 0.0, 1.0, 0.0, sin(yaw), 0.0, cos(yaw))*mat3(1.0, 0.0, 0.0, 0.0, cos(lie), sin(lie), 0.0, -sin(lie), cos(lie));
-          vec3 slab = mix(vec3(0.9, 0.16, 0.935), vec3(1.0, tall, 1.0), grown);
-          spot = mix(aFrom.xyz, end + vec3(0.0, tall*0.5, 0.0), k) + vec3(0.0, 0.7, 1.0)*sin(k*3.14159)*(1.4 + 2.2*delay) + face*(position*slab - vec3(0.0, slab.y*0.5, 0.0));
-          objectNormal = face*normal;
-        } else spot.y -= (1.0 - k)*(9.0 + 8.0*delay);
-        vFace = normal; vKind = aKind; vFly = wall*(1.0 - smoothstep(0.25, 0.9, k)); vUp = k;
-        vWall = vec2(aFrom.w*10.0 + position.x*${((Math.PI * 2 * R) / (COLS * 3)).toFixed(5)} - uWordBox.z, aKind.y - position.z*${(ROWH / 2).toFixed(4)} - uWordBox.w)/uWordBox.xy + 0.5;
-        objectNormal.y *= tall;`)
-      .replace("#include <begin_vertex>", "vec3 transformed = (spot - end)/vec3(1.0, tall, 1.0); vWorld = k < 1.0 ? end + position*vec3(1.0, tall, 1.0) : spot;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      uniform float uTime, uLava, uInk, uOpen; uniform vec2 uCrust; uniform sampler2D uWord; varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying float vUp; varying vec2 vWall;
-      ${NOISE}`)
-      .replace("#include <color_fragment>", `
-        vec3 an = abs(vFace);
-        vec2 q = an.y > 0.5 ? vWorld.xz : an.x > 0.5 ? vWorld.zy : vWorld.xy;
-        vec3 block = floor(vWorld - vFace*0.5);
-        float each = hash21(block.xz + block.y*17.0);
-        vec2 pixel = floor(q*8.0);
-        float grain = mix(hash21(pixel*0.37 + each*31.0), 0.5, smoothstep(12.0, 34.0, distance(vWorld, cameraPosition)));
-        vec2 e = abs(fract(q) - 0.5);
-        float seam = smoothstep(0.5, 0.455, max(e.x, e.y));
-        float lava = step(0.5, vKind.w)*step(0.5, vFace.y);
-        float topped = step(0.5, vFace.y);
-        vec3 base = mix(vec3(0.05,0.045,0.043), vec3(0.075,0.068,0.064), topped)*(0.55 + 0.55*grain)*(0.75 + 0.5*each);
-        base *= mix(0.45, 1.0, seam)*mix(1.0, vKind.z, topped);
-        diffuseColor.rgb = base;`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness - 0.35*step(0.8, grain)*topped;")
-      .replace("#include <emissivemap_fragment>", `
-        float flow = fbm(floor(vWorld.xz*4.0)*0.12 + vec2(uTime*0.05, uTime*0.16));
-        vec3 molten = mix(vec3(0.5,0.05,0.004), vec3(2.6,0.85,0.16), smoothstep(0.32, 0.72, flow));
-        float cool = smoothstep(uCrust.x, uCrust.y, distance(vWorld, cameraPosition));
-        molten = mix(molten*vec3(0.16, 0.1, 0.06), molten, max(cool, uInk));
-        totalEmissiveRadiance = molten*lava*uLava;
-        float low = exp(-max(vWorld.y + 1.0, 0.0)*0.42);
-        totalEmissiveRadiance += vec3(1.0,0.26,0.045)*vKind.y2*low*(1.0 - lava)*(0.4 + 0.6*(1.0 - topped))*(0.5 + 0.6*grain)*0.22*uLava;
-        vec2 inside = step(vec2(0.0), vWall)*step(vWall, vec2(1.0));
-        float word = vFly > 0.0 ? texture2D(uWord, clamp(vWall, 0.0, 1.0)).r*inside.x*inside.y : 0.0;
-        totalEmissiveRadiance *= 1.0 - vFly;
-        totalEmissiveRadiance += vec3(1.02,1.04,1.05)*mix(vGlow.y, word, vFly)*uInk*topped*(0.8 + 0.2*grain)*mix(seam, 1.0, vFly);
-        totalEmissiveRadiance += base*vec3(1.0,1.02,1.04)*vGlow.z*uInk*smoothstep(0.6, 1.0, vUp)*(1.0 - vFly)*3.4;
-        totalEmissiveRadiance += base*vec3(0.8,0.92,1.1)*vGlow.w*uOpen*3.2;
-        diffuseColor.rgb *= 1.0 - 0.8*vFly;`);
-    sh.vertexShader = sh.vertexShader.replace("attribute vec4 aKind;", "attribute vec4 aKind; attribute vec4 aGlow;").replace("varying vec4 vKind;", "varying vec4 vKind; varying vec4 vGlow;").replace("vKind = aKind;", "vKind = aKind; vGlow = aGlow;");
-    sh.fragmentShader = sh.fragmentShader.replace("varying vec4 vKind;", "varying vec4 vKind; varying vec4 vGlow;").replace("vKind.y2", "vGlow.x");
-  };
-  const blocks = new THREE.InstancedMesh(geometry, blockMaterial, count);
-  const m4 = new THREE.Matrix4(), glow = new Float32Array(count * 4);
-  cells.forEach((c, i) => {
-    const h = c.top + DEEP - (hash(c.x, c.z) * 5 | 0);
-    m4.makeScale(1, h, 1).setPosition(c.x, c.top - h / 2, c.z);
-    blocks.setMatrixAt(i, m4);
-    data.from.set([0, 0, 0, -999], i * 4);
-    data.kind.set([band(Math.hypot(c.x * 0.6, c.z), 4, 60) * 0.85 + hash(c.x, c.z) * 0.15, 0, c.shade, c.lava ? 1 : 0], i * 4);
-    glow.set([c.glow, c.ink ? 1 : 0, c.ink ? 0 : Math.min(c.spill, 1), c.wash], i * 4);
-    c.i = i;
+export function createSkell({ renderer, calm, hall, blank }) {
+  const { scene, camera, tile, sea, PICTURE } = hall;
+  const post = { bloom: 0.16, k: 0.06, ca: 0.4, vig: 0.85, grain: 0.03, fade: 0 };
+  const names = { wide: canvasTexture(1536, 440, (g, c) => drawName(g, c, true), THREE.NoColorSpace), tall: canvasTexture(1024, 690, (g, c) => drawName(g, c, false), THREE.NoColorSpace) };
+  const loader = new THREE.TextureLoader();
+  let ready = false;
+  const load = (file, space) => loader.loadAsync(asset(`skell/${file}`)).then((t) => {
+    t.colorSpace = space; t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8;
+    return t;
+  }).catch(() => blank);
+  const pictures = WORLDS.map(() => ({ map: blank, deep: blank }));
+  Promise.all(WORLDS.map(async (_, i) => { const [map, deep] = await Promise.all([load(`world-${i + 1}.webp`, THREE.SRGBColorSpace), load(`depth-${i + 1}.webp`, THREE.NoColorSpace)]); pictures[i] = { map, deep }; })).then(async () => {
+    for (const p of pictures) for (const t of [p.map, p.deep]) { if (t !== blank) renderer.initTexture(t); await new Promise(requestAnimationFrame); }
+    ready = true;
   });
-  geometry.setAttribute("aFrom", new THREE.InstancedBufferAttribute(data.from, 4));
-  geometry.setAttribute("aKind", new THREE.InstancedBufferAttribute(data.kind, 4));
-  geometry.setAttribute("aGlow", new THREE.InstancedBufferAttribute(glow, 4));
-  // the lit tiles of TAKE are the ones that land as the lit blocks of SKELL, so the light travels and nothing is swapped
-  function match() {
-    const image = own.uWord.value.image, box = own.uWordBox.value, c = document.createElement("canvas"), w = (c.width = 256), h = (c.height = Math.round(256 * image.height / image.width));
-    const x = c.getContext("2d", { willReadFrequently: true });
-    x.drawImage(image, 0, 0, w, h);
-    const px = x.getImageData(0, 0, w, h).data;
-    for (const t of tiles) {
-      const u = (t.th * R - box.z) / box.x + 0.5, v = (t.y - box.w) / box.y + 0.5;
-      t.lit = u > 0 && u < 1 && v > 0 && v < 1 && px[(Math.floor((1 - v) * h) * w + Math.floor(u * w)) * 4] > 60;
-    }
-    const across = (a, b) => a.x - b.x || a.z - b.z, along = (a, b) => a.th - b.th || b.y - a.y;
-    const lit = tiles.filter((t) => t.lit).sort(along), ink = landing.filter((l) => l.ink).sort(across), rest = landing.filter((l) => !l.ink).sort(across), used = new Set();
-    const pairs = ink.map((l, i) => { const t = lit[Math.floor(i * lit.length / ink.length)]; used.add(t); return [l, t]; });
-    const others = tiles.filter((t) => !used.has(t)).sort(along);
-    rest.forEach((l, i) => pairs.push([l, others[Math.floor(i * others.length / rest.length)]]));
-    for (const [l, t] of pairs) {
-      data.from.set([Math.sin(t.th) * R * SCALE + FROM.x, t.y * SCALE + FROM.y, -Math.cos(t.th) * R * SCALE + FROM.z, t.th], l.i * 4);
-      data.kind[l.i * 4] = clamp((Math.abs(t.th) * R * 0.45 + t.y + 2.15) / 9) * 0.86 + hash(t.th * 91, t.y) * 0.14;
-      data.kind[l.i * 4 + 1] = t.y;
-    }
-    geometry.attributes.aFrom.needsUpdate = geometry.attributes.aKind.needsUpdate = true;
-  }
-  blocks.castShadow = blocks.receiveShadow = true;
-  blocks.frustumCulled = false;
-  scene.add(blocks);
 
-  const sun = new THREE.DirectionalLight(0xff7630, 6);
-  sun.position.copy(SUN).multiplyScalar(80).add(V3(0, 0, -15));
-  sun.target.position.set(0, 0, -15);
-  sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(lite ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -44, right: 44, top: 26, bottom: -26, near: 10, far: 170 });
-  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.06;
-  sun.shadow.autoUpdate = false; sun.shadow.needsUpdate = true;
-  const fill = new THREE.HemisphereLight(0x5d6b86, 0x120805, 0.9);
-  const back = new THREE.DirectionalLight(0x9fb4d8, 0.55);
-  back.position.set(12, 30, 40);
-  scene.add(sun, sun.target, fill, back);
-
-  const env = new THREE.Scene();
-  lightCard(env, 60, 1.6, [0, 1, -30], 2.6, [1, 0.36, 0.1]);
-  [[0, 6.2, 13, 0.7], [0, -6.2, 13, 1.4], [-6.2, 0, 0.7, 13], [6.2, 0, 0.7, 13]].forEach(([x, y, w, h]) => lightCard(env, w, h, [x, 9 + y, -28], 16, [1, 0.46, 0.16]));
-  lightCard(env, 40, 0.8, [0, 26, 6], 2.4, [0.75, 0.85, 1]);
-  lightCard(env, 1.2, 30, [24, 4, 10], 1.8, [0.75, 0.85, 1]);
-  lightCard(env, 3, 26, [-15, 6, 22], 3.6, [0.86, 0.93, 1]);
-  lightCard(env, 22, 1.4, [6, 20, 18], 5, [0.86, 0.93, 1]);
-  lightCard(env, 60, 60, [0, -20, 0], 0.05, [1, 0.3, 0.08]);
-  const envMap = bakeEnv(renderer, env);
-
+  const skin = {
+    tEnv: { value: hall.envMap }, tA: tile.tA, tB: tile.tB, uTurn: tile.uTurn, uGlass: { value: 0 }, uFade: { value: 1 },
+  };
   const emblem = new THREE.Group();
-  const outline = document.getElementById("skellPath");
-  if (outline) {
-    const paths = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${outline.getAttribute("d")}"/></svg>`).paths;
-    const shapes = SVGLoader.createShapes(paths[0]);
-    const g = new THREE.ExtrudeGeometry(shapes, { depth: 10, bevelEnabled: true, bevelThickness: 13, bevelSize: 9, bevelOffset: -7, bevelSegments: 10, curveSegments: 10 });
-    g.center(); g.computeBoundingBox();
-    const s = 11 / (g.boundingBox.max.y - g.boundingBox.min.y);
-    g.scale(s, -s, s);
-    const index = g.index;
-    if (index) for (let i = 0; i < index.count; i += 3) { const a = index.getX(i); index.setX(i, index.getX(i + 2)); index.setX(i + 2, a); }
-    else { const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) for (let k = 0; k < 3; k++) { const a = p.array[i * 3 + k]; p.array[i * 3 + k] = p.array[(i + 2) * 3 + k]; p.array[(i + 2) * 3 + k] = a; } }
-    g.computeVertexNormals();
-    const body = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, envMap, envMapIntensity: 1.5 }));
-    emblem.add(body);
-  }
-  emblem.position.set(0, 17.4, -52);
+  loadBytes(asset(document.querySelector('meta[name="take-skell"]')?.content || "skell.bin")).then((bytes) => {
+    emblem.add(new THREE.Mesh(relief(bytes), new THREE.ShaderMaterial({
+      uniforms: skin,
+      vertexShader: "varying vec3 vN, vP; void main(){ vec4 w = modelMatrix*vec4(position, 1.0); vP = w.xyz; vN = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix*viewMatrix*w; }",
+      fragmentShader: `
+        uniform samplerCube tEnv; uniform sampler2D tA, tB; uniform vec3 uTurn; uniform float uGlass, uFade; varying vec3 vN, vP;
+        ${PICTURE}
+        // glass needs no second pass here: the wall is a cylinder, so i know what any bent ray is going to hit
+        vec3 through(vec3 o, vec3 d){
+          float a = dot(d.xz, d.xz), b = dot(o.xz, d.xz), t = (-b + sqrt(max(b*b - a*(dot(o.xz, o.xz) - ${(R * R).toFixed(1)}), 0.0)))/max(a, 0.0001);
+          vec3 h = o + d*t; float down = step(h.y, ${FLOOR_Y.toFixed(2)}); h.y = mix(h.y, 2.0*${FLOOR_Y.toFixed(2)} - h.y, down);
+          vec2 at = vec2(atan(h.x, -h.z)*${R.toFixed(1)}, h.y), uv = frameUv(at);
+          float s = length(h.xz - uTurn.xy) + (h.y - ${FLOOR_Y.toFixed(2)})*0.9;
+          return mix(texture2D(tA, uv).rgb, texture2D(tB, uv).rgb, smoothstep(0.8, 1.8, uTurn.z - s))*(1.0 - 0.45*down);
+        }
+        void main(){
+          vec3 n = normalize(vN), v = normalize(cameraPosition - vP); if (dot(n, v) < 0.0) n = -n;
+          float nv = clamp(dot(n, v), 0.0, 1.0), rim = pow(1.0 - nv, 3.0);
+          vec3 seen = textureCube(tEnv, reflect(-v, n)*vec3(-1.0, 1.0, 1.0)).rgb;
+          vec3 dark = seen*(0.16 + 1.05*rim) + pow(max(seen - 0.55, 0.0), vec3(1.4))*0.9;
+          vec3 glass = dark;
+          if (uGlass > 0.001) {
+            glass = vec3(through(vP, refract(-v, n, 0.80)).r, through(vP, refract(-v, n, 0.775)).g, through(vP, refract(-v, n, 0.75)).b);
+            glass = glass*(0.72 + 0.4*pow(nv, 2.0))*vec3(1.0, 0.99, 0.97) + seen*(0.05 + 0.95*rim)*0.9 + pow(max(seen - 0.8, 0.0), vec3(1.2))*0.7;
+          }
+          gl_FragColor = vec4(mix(dark, glass, uGlass)*uFade, 1.0);
+        }`,
+    })));
+  }).catch((error) => console.warn("skell", error));
+  emblem.visible = false;
   scene.add(emblem);
 
-  const W = 10.4, H = 5.85;
-  const plate = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.35, metalness: 0.6, envMap, envMapIntensity: 0.7 });
-  // every capture is a wall of tiles like the one that says TAKE, it turns over piece by piece when you get close
-  const leaves = (() => {
-    const nx = 16, ny = 9, w = W / nx, h = H / ny, pos = [], uv = [], nor = [], cell = [];
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const cx = (i + 0.5) * w - W / 2, cy = (j + 0.5) * h - H / 2;
-      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
-        const x = cx + a * w / 2, y = cy + b * h / 2;
-        pos.push(x, y, 0); uv.push(x / W + 0.5, y / H + 0.5); nor.push(0, 0, 1); cell.push(cx, cy, hash(i + 3, j + 5));
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    [["position", pos, 3], ["uv", uv, 2], ["normal", nor, 3], ["aCell", cell, 3]].forEach(([name, list, n]) => g.setAttribute(name, new THREE.Float32BufferAttribute(list, n)));
-    return g;
-  })();
-  function leafMaterial() {
-    const m = screenMaterial({ rim: 0.05, blank });
-    m.side = THREE.DoubleSide; m.uniforms.uOpen = { value: 0 };
-    m.vertexShader = m.vertexShader.replace("void main(){", "attribute vec3 aCell; uniform float uOpen; varying float vOpen;\n      void main(){")
-      .replace("vec3 q = position, n = normal;", `vec3 q = position - vec3(aCell.xy, 0.0), n = normal;
-        float o = clamp(uOpen*2.1 - (aCell.x/${W.toFixed(1)} + 0.5)*0.55 - (aCell.y/${H.toFixed(2)} + 0.5)*0.4 - aCell.z*0.15, 0.0, 1.0); o = o*o*(3.0 - 2.0*o); vOpen = o;
-        float turn = (1.0 - o)*3.14159, c = cos(turn), z = sin(turn);
-        q.xy *= mix(0.93, 1.0, smoothstep(0.7, 1.0, o));
-        q = vec3(q.x, q.y*c - q.z*z, q.y*z + q.z*c) + vec3(aCell.xy, z*0.75); n = vec3(0.0, -z, c);`);
-    m.fragmentShader = m.fragmentShader.replace("void main(){", "varying float vOpen;\n      void main(){").replace("gl_FragColor = vec4(", "if (!gl_FrontFacing) { gl_FragColor = vec4(vec3(0.012, 0.0125, 0.014)*(0.6 + 2.0*fres), 1.0); return; }\n        gl_FragColor = vec4(");
-    return m;
-  }
-  const captures = [];
-  function setCaptures(list) {
-    captures.splice(0).forEach((c) => { c.group.removeFromParent(); c.face.material.dispose(); });
-    const last = list.length - 1;
-    list.forEach((item, i) => {
-      const spot = SPOTS[i === last ? 2 : i % 2];
-      const group = new THREE.Group();
-      const face = new THREE.Mesh(leaves, leafMaterial());
-      const u = face.material.uniforms;
-      u.tMap.value = item.texture || blank; u.uTexAspect.value.setScalar(shape(item.texture)); u.uLift.value.setScalar(item.texture ? lift(item.texture) : 1);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.26), plate);
-      frame.position.z = -0.15; frame.castShadow = true;
-      group.add(face, frame);
-      group.position.copy(spot.pos).add(V3(0, 0, i > 2 && i !== last ? -4 * i : 0));
-      group.rotation.y = spot.ry; group.scale.setScalar(spot.s);
-      face.userData.index = i;
-      scene.add(group);
-      captures.push({ group, face, at: i === last ? 0.6 : 0.28 + (i % 2) * 0.17 });
-    });
-    sun.shadow.needsUpdate = true;
-    paint();
-  }
+  let captures = [];
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), screenMaterial({ rim: 0, blank }));
+  photo.material.depthTest = false; photo.renderOrder = 5; photo.visible = false;
+  scene.add(photo);
+  const setCaptures = (list) => { captures = list; paint(); };
 
-  const door = SPOTS[2];
-  const reach = () => Math.min(H / (2 * Math.tan(THREE.MathUtils.degToRad(21))), W / (2 * Math.tan(THREE.MathUtils.degToRad(21)) * camera.aspect));
   let path = null, narrow = false;
+  const HOME = () => (narrow ? { x: 0, y: 0.62, z: -3.2, s: 3.5 } : { x: 2.75, y: 0.66, z: -3.2, s: 4.1 });
   function plot() {
-    const d = reach() * 0.985, n = narrow;
-    path = new Path([
-      { p: 0, pos: V3(0, n ? 46 : 23.5, n ? 8 : 21.5), look: V3(0, 0, n ? -0.4 : 0.2), fov: 42, roll: n ? Math.PI / 2 : 0 },
-      { p: 0.13, pos: V3(0, n ? 43 : 22, n ? 8 : 20.5), look: V3(0, 0, n ? -0.4 : -0.6), fov: 42, roll: n ? Math.PI / 2 : 0 },
-      { p: 0.27, pos: V3(n ? 0 : -1.5, n ? 34 : 17.5, n ? 14 : 18), look: V3(0, 0, n ? -5 : -2.2), fov: 42, roll: n ? Math.PI / 5 : 0 },
-      { p: 0.45, pos: V3(n ? -1 : -3.6, 5.4, n ? 6 : -3), look: V3(n ? 6.5 : 4.4, n ? 9.5 : 9, -24), fov: 42, curve: true },
-      { p: 0.6, pos: V3(3.4, 5, n ? -8 : -15), look: V3(n ? -6 : -8.6, n ? 9 : 8, -36), fov: 42, curve: true },
-      { p: 0.78, pos: V3(0, 4.4, n ? -10 : -21), look: V3(0, n ? 12 : 11, -48), fov: 42, curve: true },
-      { p: 0.9, pos: V3(0, 6, -45 + d * 2), look: V3(0, 6.8, -45), fov: 42 },
-      { p: 1, pos: V3(0, door.pos.y, -45 + d), look: V3(0, door.pos.y, -46), fov: 42 },
-    ]);
+    const n = narrow, reach = Math.min(FRAME.h / (2 * Math.tan(THREE.MathUtils.degToRad(21))), FRAME.w / (2 * Math.tan(THREE.MathUtils.degToRad(21)) * camera.aspect)), mid = FLOOR_Y + FRAME.h / 2;
+    path = new Path(n
+      ? [
+          { p: 0, pos: V3(0, -1.5, 5.4), look: V3(0, 0.55, -6), fov: 56 },
+          { p: 0.14, pos: V3(-0.9, -1.55, 5.0), look: V3(0, 0.75, -6), fov: 56 },
+          { p: 0.36, pos: V3(0.9, -1.35, 4.5), look: V3(0, 0.8, -6), fov: 56 },
+          { p: 0.52, pos: V3(1.1, -1.6, 4.3), look: V3(0.1, 0.8, -6), fov: 56 },
+          { p: 0.76, pos: V3(-1.0, -1.1, 3.6), look: V3(0, 0.9, -6), fov: 54 },
+          { p: 0.97, pos: V3(0, mid, -R + reach * 0.96), look: V3(0, mid, -R), fov: 42 },
+        ]
+      : [
+          { p: 0, pos: V3(0, -1.5, 4.7), look: V3(0, 0.3, -6), fov: 45 },
+          { p: 0.14, pos: V3(-0.9, -1.6, 4.2), look: V3(0, 0.75, -6), fov: 45 },
+          { p: 0.36, pos: V3(0.9, -1.35, 3.6), look: V3(0.3, 0.8, -6), fov: 45 },
+          { p: 0.52, pos: V3(1.2, -1.65, 3.2), look: V3(0.4, 0.95, -6), fov: 46 },
+          { p: 0.76, pos: V3(-1.7, -1.1, 2.6), look: V3(-0.4, 1.0, -6), fov: 46 },
+          { p: 0.97, pos: V3(0, mid, -R + reach * 0.96), look: V3(0, mid, -R), fov: 42 },
+        ]);
   }
-  const view = { pos: V3(), look: V3(), fov: 42, roll: 0 };
+  const view = { pos: V3(), look: V3(), fov: 42 };
 
-  const focus = { i: -1, b: 0, from: 0, to: 0, at: 0, y: 0, pos: V3(), look: V3(), pos0: V3(), look0: V3(), moved: 0 };
+  const focus = { i: -1, to: 0, from: 0, at: 0, y: 0, b: 0 };
   const panel = document.getElementById("skellView");
   function paint() {
     const on = focus.i >= 0 && focus.to === 1;
@@ -314,25 +138,17 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     panel.querySelector("[data-count]").textContent = on ? `${focus.i + 1} of ${captures.length}` : "";
   }
   function open(i) {
-    const c = captures[i];
-    if (!c || !window.takeScroll || window.takeScroll.name !== "skell") return;
-    const now = performance.now() / 1000;
-    const tan = Math.tan(THREE.MathUtils.degToRad(21)), d = c.group.scale.x * Math.max(H / (2 * tan * 0.78), W / (2 * tan * camera.aspect * 0.86));
-    const n = V3(0, 0, 1).applyQuaternion(c.group.quaternion);
-    if (focus.b < 0.02) { focus.pos0.copy(c.group.position).addScaledVector(n, d); focus.look0.copy(c.group.position); }
-    else { focus.pos0.copy(focus.pos); focus.look0.copy(focus.look); }
-    focus.target = { pos: c.group.position.clone().addScaledVector(n, d), look: c.group.position.clone() };
-    focus.moved = now;
-    if (focus.to !== 1) Object.assign(focus, { from: focus.b, to: 1, at: now });
+    if (!captures[i] || window.takeScroll?.name !== "skell") return;
+    const u = photo.material.uniforms, t = captures[i].texture;
+    u.tMap.value = t || blank; u.uTexAspect.value.setScalar(shape(t));
+    if (focus.to !== 1) Object.assign(focus, { from: focus.b, to: 1, at: performance.now() });
     focus.i = i; focus.y = window.takeScroll.y;
-    cue("open");
-    paint();
+    cue("open"); paint();
   }
   function close() {
-    if (focus.to === 0) return;
-    Object.assign(focus, { from: focus.b, to: 0, at: performance.now() / 1000 });
-    cue("close");
-    paint();
+    if (!focus.to) return;
+    Object.assign(focus, { from: focus.b, to: 0, at: performance.now() });
+    cue("close"); paint();
   }
   const step = (d) => focus.i >= 0 && open((focus.i + d + captures.length) % captures.length);
   panel?.querySelector("[data-prev]").addEventListener("click", () => step(-1));
@@ -345,73 +161,69 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     else if (e.key === "ArrowRight") step(1);
     else if (e.key === "ArrowLeft") step(-1);
   });
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  function pick(x, y) {
-    const p = window.takeScroll?.p || 0;
-    if (p < 0.3 || p > 0.88) return -1;
-    ray.setFromCamera(ndc.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
-    const hit = ray.intersectObjects(captures.map((c) => c.face), false)[0];
-    return hit ? hit.object.userData.index : -1;
-  }
   function click(x, y) {
-    const i = pick(x, y);
-    if (focus.to === 1 && (i < 0 || i === focus.i)) close();
-    else if (i >= 0) open(i);
+    if (focus.to === 1) close();
+    else hall.touch(x, y);
   }
 
-  let fell = false;
+  const heard = {};
+  const once = (name, on, sound) => { if (on && !heard[name]) cue(sound); heard[name] = on; };
   function update(seg, p, t, dt, pointer) {
     const lead = Math.min(0, p), q = Math.max(0, p);
-    const fall = clamp((lead + 0.72) / 0.72 * 0.7 + band(q, 0, 0.1) * 0.3);
-    own.uK.value = lead < -0.72 ? 0 : fall;
-    if (fall > 0.06 && fall < 0.5 && !fell) { fell = true; cue("fall"); } else if (fall <= 0.02) fell = false;
-    own.uTime.value = calm ? 0 : t;
-    own.uLava.value = ease(band(own.uK.value, 0.55, 1));
-    sky.material.uniforms.uDay.value = ease(band(own.uK.value, 0.2, 0.8));
-    const day = sky.material.uniforms.uDay.value, above = 1 - ease(band(q, 0.24, 0.4));
-    own.uInk.value = above; own.uOpen.value = ease(band(q, 0.34, 0.5));
-    sun.intensity = 6 * day; fill.intensity = mix(0.9, 2.2, above) * day; back.intensity = mix(1.1, 2.4, above) * mix(0.35, 1, day);
-    sun.shadow.intensity = band(own.uK.value, 0.85, 1);
+    hall.updateKv(0.5 + (lead + 1) * 0.5, t, dt, pointer, true);
+
+    // three turns of the wall. each one starts where something touches the water and runs up like the first wave did
+    const turns = ACT.map(([a, b]) => (ready ? band(p, a, b) : 0)), now_ = turns.reduce((n, k) => n + (k >= 1), 0), k = turns[now_] || 0;
+    const A = pictures[now_ - 1], B = pictures[now_] || A, home = HOME(), centre = now_ ? home.z : -2.6;
+    tile.uKind.value.set(now_ ? 1 : 0, 1);
+    tile.uTurn.value.set(0, centre, k > 0 ? mix(now_ ? 0.6 : 3, 30, k * (0.6 + 0.4 * k)) : -99);
+    tile.tA.value = A?.map || blank; tile.tDepthA.value = A?.deep || blank; tile.tB.value = B?.map || blank; tile.tDepthB.value = B?.deep || blank;
+    tile.uInkA.value.set(...(WORLDS[now_ - 1] || WORLDS[0]).ink); tile.uInkB.value.set(...(WORLDS[now_] || WORLDS[2]).ink);
+    if (k > 0 && k < 1) sea.uWaves.value[0].set(0, centre, tile.uTurn.value.z, 0.42 * (1 - k * 0.7));
+    const names_ = narrow ? { map: names.tall, w: 7.7, y: 5.75 } : { map: names.wide, w: 12, x: -1.5, y: 4.85 };
+    tile.tWord.value = names_.map;
+    tile.uWordBox.value.set(names_.w, (names_.w * names_.map.userData.h) / names_.map.userData.w, names_.x || 0, names_.y);
+    const risen = [ease2(band(p, -0.3, 0.1)) * (1 - ease2(band(p, 0.3, 0.42))), ease2(band(p, 0.46, 0.62)) * (1 - ease2(band(p, 0.7, 0.8))), 0];
+    tile.uWordUp.value.set(risen[now_ - 1] || 0, risen[now_] || 0);
 
     const v = path.at(q);
-    view.pos.copy(v.pos); view.look.copy(v.look); view.fov = v.fov; view.roll = v.roll;
-    if (lead < 0) {
-      const h = hall.viewAt(0.56 + (lead + 1) * 0.44), k = ease2(band(lead, -0.72, 0));
-      view.pos.lerpVectors(V3(h.pos.x, h.pos.y, h.pos.z).multiplyScalar(SCALE).add(FROM), v.pos, k);
-      const far = V3(h.look.x, h.look.y, h.look.z).multiplyScalar(SCALE).add(FROM);
-      view.look.lerpVectors(far, v.look, k);
-      view.fov = mix(h.fov, v.fov, k); view.roll = v.roll * k;
-    }
-    const now = performance.now() / 1000;
-    focus.b = mix(focus.from, focus.to, ease2(clamp((now - focus.at) / (calm ? 0.01 : 1.1))));
-    if (focus.b > 0.0005 && focus.target) {
-      const m = ease2(clamp((now - focus.moved) / 0.9));
-      focus.pos.lerpVectors(focus.pos0, focus.target.pos, m); focus.look.lerpVectors(focus.look0, focus.target.look, m);
-      view.pos.lerp(focus.pos, focus.b); view.look.lerp(focus.look, focus.b); view.fov = mix(view.fov, 42, focus.b);
-      if (focus.to === 1 && Math.abs((window.takeScroll?.y || 0) - focus.y) > innerHeight * 0.12) close();
-    } else if (focus.to === 0) focus.i = -1;
-    const side = ease(band(q, 0.26, 0.4)) * (1 - ease(band(q, 0.76, 0.92))) * (1 - focus.b);
-    aim(camera, view, pointer, 0.7 * (1 - band(q, 0.8, 0.95)) * (1 - focus.b * 0.7) * band(lead, -0.6, 0), narrow ? 0 : side * 0.15, narrow ? side * 0.16 : 0);
+    view.pos.copy(v.pos); view.look.copy(v.look); view.fov = v.fov;
+    if (lead < 0) { const b = ease2(1 + lead); view.pos.lerpVectors(camera.position, v.pos, b); view.look.lerpVectors(V3(0, narrow ? -0.9 : -1, -6), v.look, b); view.fov = mix(camera.fov, v.fov, b); }
+    const free = 1 - band(q, 0.84, 0.94);
+    aim(camera, view, pointer, 0.5 * free);
+    tile.uPar.value.set(-camera.position.x * 0.0085, (camera.position.y + 1.4) * 0.006).multiplyScalar(free);
 
-    const near = band(q, 0.3, 0.42);
-    captures.forEach((c, i) => {
-      const u = c.face.material.uniforms;
-      u.uGain.value = near * mix(1, i === focus.i ? 1.05 : 0.35, focus.b) * 1.02;
-      u.uOpen.value = Math.max(band(q, c.at, c.at + 0.16), i === focus.i ? focus.b : 0);
-      c.group.visible = q > 0.02;
-    });
-    emblem.visible = q > 0.3;
-    emblem.rotation.y = calm ? -0.25 : -0.25 + Math.sin(t * 0.3) * 0.22 + pointer.x * 0.2;
-    emblem.position.y = 17.4 + (1 - ease(band(q, 0.4, 0.62))) * 3 + (calm ? 0 : Math.sin(t * 0.6) * 0.12);
-    post.k = mix(0.05, 0, band(q, 0.75, 0.95)) * (1 - focus.b);
-    post.ca = 0.6 * (1 - band(q, 0.8, 0.95)); post.vig = 1 - band(q, 0.88, 1); post.bloom = mix(0.34, 0.12, band(q, 0.85, 1));
+    // the emblem comes up through the same water the other one went into
+    const up = ease2(band(p, -0.34, 0.1)), leave = ease2(band(q, 0.74, 0.92));
+    emblem.visible = up > 0 && leave < 1;
+    emblem.scale.setScalar(home.s * (1 + leave * 0.5));
+    emblem.position.set(home.x, mix(FLOOR_Y - home.s * 0.62, home.y, up) + (calm ? 0 : Math.sin(t * 0.6) * 0.04) + leave * leave * 6.5, home.z + leave * 3.4);
+    const turnY = calm ? 0 : Math.sin(t * 0.32) * 0.12;
+    emblem.rotation.set(pointer.y * 0.08, -0.35 + (1 - up) * -1.6 + ease2(band(q, 0.34, 0.56)) * Math.PI * 2 + (q - 0.3) * 0.7 + turnY + pointer.x * 0.2, 0);
+    skin.uGlass.value = ease(band(q, 0.4, 0.5));
+    if (emblem.visible || k > 0) hall.updateEnv(emblem.position, false);
+    if (Math.abs(p) < 1) {
+      once("in", p > -0.26 && p < 0.3, "drop"); once("glass", q > 0.4 && q < 0.75, "through"); once("last", q > 0.78, "drip");
+    }
+
+    focus.b = mix(focus.from, focus.to, ease2(clamp((performance.now() - focus.at) / (calm ? 1 : 700))));
+    photo.visible = focus.b > 0.002;
+    if (photo.visible) {
+      const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), d = 2, size = Math.min((2 * tan * d * (innerHeight < 520 ? 0.66 : 0.76)) / 9, (2 * tan * d * camera.aspect * 0.9) / 16);
+      camera.updateMatrixWorld();
+      photo.quaternion.copy(camera.quaternion);
+      photo.position.set(0, (1 - focus.b) * -tan * d * 1.6, -d).applyMatrix4(camera.matrixWorld);
+      photo.scale.setScalar(size * (0.9 + 0.1 * focus.b));
+      photo.material.uniforms.uGain.value = 1.02;
+      tile.uShade.value = 1 - 0.82 * focus.b; skin.uFade.value = 1 - 0.85 * focus.b;
+      if (focus.to === 1 && Math.abs((window.takeScroll?.y || 0) - focus.y) > innerHeight * 0.12) close();
+    } else { skin.uFade.value = 1; if (!focus.to) focus.i = -1; }
+    Object.assign(post, { k: 0.06 * free, ca: 0.4 * free, bloom: mix(0.16, 0.1, 1 - free), vig: mix(0.85, 0, 1 - free) });
+    sea.uDim.value = mix(1, 0.35, band(p, -0.6, -0.1));
   }
   function resize(w, h) {
-    narrow = w / h < 0.9;
-    match();
-    own.uCrust.value.set(narrow ? 22 : 10, narrow ? 58 : 38);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    narrow = w < 761 && h > w;
     plot();
   }
-  return { scene, camera, post, update, resize, setCaptures, click, hover: (x, y) => pick(x, y) >= 0, ready: true };
+  return { scene, camera, post, update, resize, setCaptures, click, hover: () => false, get ready() { return ready; } };
 }
