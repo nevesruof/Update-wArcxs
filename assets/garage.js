@@ -1,8 +1,10 @@
 import * as THREE from "./vendor/three-r170.js?v=16";
-import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix } from "./kit.js?v=16";
+import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=16";
 import { loadPorsche, PROFILE } from "./porsche.js?v=16";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
+// the way out: concrete frames every GAP metres until the door at EXIT
+const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];
 
 // i look the tubes up analytically instead of baking them, so a reflection stays sharp at any size and slides where the body bends
 const LIGHTS = `
@@ -66,7 +68,7 @@ const APART = {
   steer: [0, 0.42, 0.42, 0.42], seat: [0, 0.46, -0.1, 0.44], under: [0, -0.42, -0.15, 0.3],
 };
 
-export function createGarage({ renderer, lite, calm, prepare }) {
+export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(PROFILE.fov, 1, 0.05, 120);
   const post = { bloom: 0.34, k: 0.04, ca: 0.5, vig: 1, grain: 0.03, fade: 0 };
@@ -80,11 +82,11 @@ export function createGarage({ renderer, lite, calm, prepare }) {
   scene.environment = bakeEnv(renderer, env);
   scene.environmentIntensity = 0;
 
-  const lamp = { uLamp: { value: 0 }, uBrake: { value: 0 }, uSpeed: { value: 0 } };
+  const lamp = { uLamp: { value: 0 }, uBrake: { value: 0 }, uSpeed: { value: 0 }, uGo: { value: 0 } };
   const floor = mirrorFloor({
     w: 46, d: 90, scale: lite ? 0.35 : 0.6, strength: 0.9, uniforms: { ...light, ...lamp },
     ground: `
-      uniform float uRun, uCross, uLong, uLamp, uBrake, uSpeed;
+      uniform float uRun, uCross, uLong, uLamp, uBrake, uSpeed, uGo;
       vec4 ground(vec3 p){
         vec2 q = p.xz + vec2(0.0, uRun);
         float grit = mix(vnoise(q*44.0)*0.6 + vnoise(q*130.0)*0.4, 0.5 + 0.25*vnoise(q*vec2(60.0, 0.6)), uSpeed);
@@ -97,7 +99,7 @@ export function createGarage({ renderer, lite, calm, prepare }) {
           vec2 d = p.xz - vec2(i == 0 ? 0.74 : -0.74, 2.05);
           if (d.y > 0.0) { float s = d.x/(d.y + 0.35); c += vec3(0.95, 0.97, 1.0)*uLamp*0.32*exp(-s*s*5.0)*exp(-d.y*0.24)*smoothstep(0.0, 3.2, d.y)*(0.35 + 0.9*grit); }
         }
-        float back = -2.35 - p.z;
+        float back = uGo - 2.35 - p.z;
         if (back > 0.0) c += vec3(1.0, 0.03, 0.01)*uBrake*0.14*smoothstep(0.0, 0.9, back)*exp(-back*0.8)*exp(-p.x*p.x*0.6)*(0.3 + grit);
         return vec4(c, mix(1.4, 0.16, pool));
       }`,
@@ -140,6 +142,86 @@ export function createGarage({ renderer, lite, calm, prepare }) {
     scene.add(m);
     return m;
   });
+
+  const way = { uExit: { value: 0 }, uUp: { value: 0 }, uBrake: lamp.uBrake, uGo: lamp.uGo };
+  const outside = new THREE.Group();
+  scene.add(outside);
+  {
+    const shape = new THREE.Shape([[-14, -0.5], [14, -0.5], [14, 13], [-14, 13]].map(([x, y]) => new THREE.Vector2(x, y)));
+    shape.holes.push(new THREE.Path([[-4.1, -0.4], [-4.1, 6.4], [4.1, 6.4], [4.1, -0.4]].map(([x, y]) => new THREE.Vector2(x, y))));
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 1.5, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2 });
+    const frames = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
+      uniforms: way,
+      vertexShader: "varying vec3 vP, vN; varying float vI; void main(){ vec4 w = modelMatrix*instanceMatrix*vec4(position, 1.0); vP = w.xyz; vN = normal; vI = float(gl_InstanceID); gl_Position = projectionMatrix*viewMatrix*w; }",
+      fragmentShader: `
+        uniform float uExit, uUp, uBrake, uGo; varying vec3 vP, vN; varying float vI;
+        ${NOISE}
+        void main(){
+          vec3 n = normalize(vN), a = abs(n);
+          vec2 q = a.z > 0.5 ? vP.xy : a.x > 0.5 ? vP.zy : vP.xz;
+          vec2 slab = abs(fract(q/vec2(2.05, 1.6) + vec2(0.0, 0.0)) - 0.5)*vec2(2.05, 1.6);
+          float joint = smoothstep(0.02, 0.006, min(1.025 - slab.x, 0.8 - slab.y));
+          vec2 tie = (abs(fract(q/vec2(1.025, 0.8)) - 0.5))*vec2(1.025, 0.8);
+          float hole = smoothstep(0.03, 0.022, length(tie));
+          float tone = (0.62 + 0.42*fbm(q*0.7 + vI*7.0) + 0.14*(vnoise(q*vec2(1.2, 26.0)) - 0.5))*(1.0 - 0.55*joint)*(1.0 - 0.6*hole);
+          vec3 to = vec3(0.0, 2.6, ${EXIT.toFixed(1)}) - vP; float d = length(to);
+          float day = max(dot(n, to/d), 0.0)*11.0/(1.0 + d*0.34 + d*d*0.012) + 0.05*max(-n.y, 0.0)/(1.0 + 0.05*d);
+          float on = smoothstep(0.0, 1.0, uUp*1.9 - (${(FRAMES - 1).toFixed(1)} - vI)*0.18);
+          float lift = exp(-max(vP.y, 0.0)*0.62)*step(0.5, a.z)*(0.55 + 0.45*smoothstep(9.5, 4.0, abs(vP.x)))*0.085 + max(-n.y, 0.0)*0.03;
+          vec3 back = vec3(0.0, 0.9, uGo - 2.3) - vP; float r = length(back);
+          float red = max(dot(n, back/r), 0.0)*smoothstep(-0.6, 1.4, back.z)/(0.8 + r*r*0.22);
+          vec3 c = tone*(vec3(1.0, 0.93, 0.84)*(day*uExit + lift*on) + vec3(1.0, 0.035, 0.012)*red*uBrake*1.3);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    }), FRAMES);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < FRAMES; i++) frames.setMatrixAt(i, m.makeTranslation(0, 0, FIRST + i * GAP));
+    frames.frustumCulled = false;
+    outside.add(frames);
+  }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(1, DOOR[1]), new THREE.MeshBasicMaterial({ color: 0 }));
+  door.rotation.y = Math.PI; door.position.set(0, DOOR[1] / 2, EXIT);
+  outside.add(door);
+  const sculpture = new THREE.Group();
+  if (markGeometry) {
+    const studio = new THREE.Scene();
+    lightCard(studio, 9, 16, [0, 2, 14], 5, [1, 0.94, 0.86]); lightCard(studio, 1.2, 18, [-13, 3, -4], 5, [1, 0.94, 0.86]); lightCard(studio, 16, 1, [2, 13, -5], 3, [1, 0.96, 0.92]); lightCard(studio, 14, 4, [0, -10, -8], 1.6, [1, 0.05, 0.02]);
+    const body = new THREE.Mesh(markGeometry, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.08, envMap: bakeEnv(renderer, studio), envMapIntensity: 0 }));
+    markGeometry.computeBoundingBox();
+    const b = markGeometry.boundingBox, k = 4.6 / (b.max.y - b.min.y);
+    body.scale.setScalar(k); body.rotation.y = Math.PI;
+    sculpture.add(body); sculpture.userData.body = body;
+    const wire_ = new THREE.MeshBasicMaterial({ color: 0x050505 });
+    [[-0.32, 1.7], [0.95, 1.55]].forEach(([x, y]) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 9, 6), wire_); c.position.set(x, y + 4.5, 0); sculpture.add(c); });
+    sculpture.position.set(0, 4.35, EXIT - 4.4);
+    outside.add(sculpture);
+  }
+
+  // what the tail light leaves in the air when the car goes, seen from its own height it is the line the music opens on
+  const wake = { uFrom: { value: -2.7 }, uTo: { value: -2.7 }, uThin: { value: 1 }, uWave: { value: 0 }, uHeat: { value: 0 }, uEdge: { value: 0 }, uTime: { value: 0 } };
+  const trail = new THREE.Mesh(new THREE.BoxGeometry(1.66, 1, 1, 40, 1, 260), new THREE.ShaderMaterial({
+    uniforms: wake,
+    vertexShader: `
+      uniform float uFrom, uTo, uThin, uWave, uTime; varying float vAt, vX, vUp;
+      void main(){
+        float v = pow(position.z + 0.5, 2.0), z = mix(uFrom, uTo, v), x = position.x;
+        float wave = sin(z*5.0 - uTime*9.0 + x*3.0)*0.5 + sin(z*11.0 + uTime*13.0 - x*9.0)*0.3 + sin(x*21.0 + uTime*17.0)*0.35;
+        vAt = v; vX = x; vUp = normal.y;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(x, position.y*uThin + wave*uWave*exp(-abs(x)*0.7), z, 1.0);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    fragmentShader: `
+      uniform float uHeat, uEdge; varying float vAt, vX, vUp;
+      void main(){
+        float x = abs(vX), sheet = 0.035 + 0.3*exp(-pow((x - 0.7)/0.075, 2.0));
+        for (int i = 0; i < 9; i++) { float f = float(i), at = -0.8 + 1.6*fract(sin(f*37.7)*91.3); sheet += (0.35 + 0.65*fract(f*0.618))*0.6*exp(-pow((vX - at)/0.0045, 2.0)); }
+        sheet = (sheet + 0.25*smoothstep(0.822, 0.83, x))*smoothstep(0.0, 0.05, vAt);
+        vec3 c = mix(vec3(1.0, 0.05, 0.014), vec3(1.0, 0.16, 0.05), clamp(sheet - 0.4, 0.0, 1.0));
+        gl_FragColor = vec4(c*uHeat*(abs(vUp) > 0.5 ? sheet*mix(0.9, 0.5, vAt) : 1.5*uEdge), 1.0);
+      }`,
+  }));
+  trail.frustumCulled = false; trail.visible = false;
+  scene.add(trail);
 
   const car = new THREE.Group();
   const groups = {}, lamps = { front: new Set(), rear: new Set() };
@@ -215,9 +297,11 @@ export function createGarage({ renderer, lite, calm, prepare }) {
     key(0.6, [-5.6, 2.1, -4.6], [0, 1.05, 0], 40, { far: 1.6 });
     key(0.7, [-6.9, 2.3, 1.6], [0, 1.42, 0], 39, { far: 1.7 });
     key(0.77, [-5.2, 2.2, 5.0], [0, 1.4, 0], 39, { far: 1.7 });
-    key(0.86, [-4.4, 1.55, -4.9], [0, 0.75, -0.5], 36);
-    key(0.93, [-0.6, 1.02, -6.4], [0, 0.8, -1.4], 32);
-    key(1, [0, barY + 0.02, -5.2], [0, barY, -2], 30, { curve: false, fixed: true });
+    key(0.855, [-4.6, 1.5, -5.4], [0.5, 1.35, 3], 38, { far: 1.25 });
+    key(0.905, [-0.8, 1.7, -7.6], [0, 2.1, 6], 35, { far: 1.12 });
+    key(0.945, [0, 1.42, -6.6], [0, 1.9, 6], 35, { far: 1.05 });
+    key(0.98, [0, barY + 0.004, -3.25], [0, barY, 6], 30, { curve: false, fixed: true });
+    key(1, [0, barY + 0.002, -3.1], [0, barY, 6], 30, { curve: false, fixed: true });
     path = new Path(keys);
   }
 
@@ -241,18 +325,35 @@ export function createGarage({ renderer, lite, calm, prepare }) {
     const scan = mix(-3.7, 4.4, ease(sweep));
     light.uStrip.value.set(scan, lead * (1 - ease(band(q, 0.2, 0.26))) * 1.05);
     light.uRim.value.set(-4.6, scan + 0.3, 0.55 * ease(awake) * ease(band(q, 0, 0.05)) * (1 - ease(band(q, 0.2, 0.262))));
+    if (q > 0.8) light.uRim.value.set(-5, 5, 0.3 * ease(band(q, 0.81, 0.86)));
     const on = band(q, 0.262, 0.274), flick = calm || on >= 1 || on <= 0 ? on : Math.sin(t * 70) > 0 ? 1 : 0.15;
     lamp.uLamp.value = flick * (1 - ease(band(q, 0.55, 0.6)));
     const count = band(q, 0.3, 0.36);
     light.uCross.value = ease(count) * (1 - ease(band(q, 0.56, 0.62)));
     light.uSide.value = ease(band(q, 0.33, 0.39)) * (1 - ease(band(q, 0.54, 0.6))) * 0.9;
-    light.uLong.value = ease(band(q, 0.55, 0.62)) * (1 - ease(band(q, 0.86, 0.915))) * 0.8;
+    light.uLong.value = ease(band(q, 0.55, 0.62)) * (1 - ease(band(q, 0.795, 0.86))) * 0.8;
     light.uFill.value = 1 * hump(q, 0.57, 0.64, 0.76, 0.82);
     scene.environmentIntensity = 0.1 * lead + 0.55 * light.uCross.value + 0.5 * light.uLong.value;
-    scene.environmentIntensity *= 1 - 0.95 * band(q, 0.9, 0.955);
+    const open_ = ease(band(q, 0.815, 0.88)), gone = ease(band(q, 0.952, 0.974));
+    scene.environmentIntensity += 0.42 * open_ * (1 - gone);
     lamp.uBrake.value = Math.max(0.35 * hump(q, 0.33, 0.38, 0.56, 0.6), ease(band(q, 0.8, 0.87)));
     lamps.front.forEach((m) => { m.emissiveIntensity = lamp.uLamp.value * m.userData.power; });
     lamps.rear.forEach((m) => { m.emissiveIntensity = lamp.uBrake.value * 1.9; });
+
+    // the door opens at the far end, the car leaves and only its light stays
+    const go = 74 * Math.pow(band(q, 0.9, 0.968), 2.1), tail = go - 2.28;
+    lamp.uGo.value = go;
+    way.uExit.value = open_ * (1 - gone); way.uUp.value = ease(band(q, 0.82, 0.885)) * (1 - gone);
+    outside.visible = q > 0.805 && gone < 1;
+    door.scale.x = Math.max(0.001, DOOR[0] * open_ * (1 - gone)); door.material.color.setRGB(2.1, 1.96, 1.76).multiplyScalar(band(q, 0.815, 0.82));
+    if (sculpture.userData.body) sculpture.userData.body.material.envMapIntensity = 0.75 * way.uExit.value;
+    sculpture.rotation.y = calm ? 0.12 : Math.sin(t * 0.25) * 0.22;
+    car.visible = tail < EXIT;
+    trail.visible = go > 0.05; trail.position.y = barY;
+    wake.uTo.value = Math.max(-2.29, Math.min(tail, EXIT)); wake.uTime.value = calm ? 0 : t;
+    wake.uFrom.value = mix(-2.3, -2.88, ease(band(q, 0.95, 0.975))); wake.uThin.value = mix(0.03, 0.005, ease(band(q, 0.95, 0.98))); wake.uWave.value = calm ? 0 : 0.03 * hump(q, 0.94, 0.96, 0.972, 0.99);
+    wake.uHeat.value = 1.9 * band(go, 0, 1.5); wake.uEdge.value = band(q, 0.955, 0.972);
+    post.bloom = mix(0.34, 0.24, open_ * (1 - gone));
     beams.forEach((b) => { b.visible = lamp.uLamp.value > 0.01; });
     heat(strip, light.uStrip.value.y * 5); strip.position.z = light.uStrip.value.x;
     heat(cross, light.uCross.value * 4.5); heat(dashes, light.uSide.value * 4.5); long.forEach((m) => heat(m, light.uLong.value * 3.2));
@@ -260,7 +361,8 @@ export function createGarage({ renderer, lite, calm, prepare }) {
 
     apart = hump(q, 0.565, 0.665, 0.765, 0.835);
     const spread = calm ? ease(apart) : apart;
-    car.position.y = 0.5 * ease(band(apart, 0, 0.6));
+    car.position.y = 0.5 * ease(band(apart, 0, 0.6)); car.position.z = go;
+    car.rotation.x = -0.014 * hump(q, 0.9, 0.915, 0.94, 0.96);
     for (const [name, [x, y, z, late]] of Object.entries(APART)) {
       const g = groups[name];
       if (!g) continue;
@@ -270,8 +372,8 @@ export function createGarage({ renderer, lite, calm, prepare }) {
     for (let i = 0; i < 4; i++) {
       const g = groups[`wheel${i}`];
       if (!g) continue;
-      g.userData.hub.rotation.x = (g.userData.hub.rotation.x + (speed * dt) / 0.35) % (Math.PI * 2);
-      if (g.userData.blur) g.userData.blur.visible = speed > 6;
+      g.userData.hub.rotation.x = go ? go / 0.35 : (g.userData.hub.rotation.x + (speed * dt) / 0.35) % (Math.PI * 2);
+      if (g.userData.blur) g.userData.blur.visible = speed > 6 || go > 4;
     }
 
     if (Math.abs(p) < 1) {
@@ -280,9 +382,10 @@ export function createGarage({ renderer, lite, calm, prepare }) {
       once("apart", q > 0.59 && q < 0.8, "release");
       once("shut", q > 0.825, "latch");
       once("brake", q > 0.84, "light", { i: 3 });
+      once("leave", q > 0.905, "through");
     }
   }
-  const doorAt = () => at.set(0, barY + car.position.y, -2.2).project(camera).y * 0.5 + 0.5;
+  const doorAt = () => at.set(0, barY, -2.2).project(camera).y * 0.5 + 0.5;
   function resize(w, h, dpr) {
     narrow = w / h < 0.9;
     camera.aspect = w / h; camera.updateProjectionMatrix();

@@ -6,9 +6,9 @@ import { COLS, R, ROWH } from "./hall.js?v=16";
 const NX = 78, NZ = 80, Z0 = 20, DEEP = 9, SCALE = 2;
 const FROM = V3(0, 21, 15);
 const SPOTS = [
-  { pos: V3(-10.5, 6.6, -21), ry: 0.62 },
-  { pos: V3(11.5, 7.2, -31), ry: -0.6 },
-  { pos: V3(0, 6.4, -45), ry: 0 },
+  { pos: V3(9.4, 7.7, -21), ry: -0.72, s: 1.3 },
+  { pos: V3(-9.2, 5.6, -33), ry: 0.52, s: 0.8 },
+  { pos: V3(0, 6.4, -45), ry: 0, s: 1 },
 ];
 const GLYPH = {
   S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
@@ -39,13 +39,13 @@ function land() {
     const plain = noise(x * 0.17, z * 0.17) > 0.62 && Math.abs(x) > 17 ? 1 : 0;
     const lava = far > 0.1 && off < 1.6 + noise(z * 0.3, 3) * 1.2 && z > -52;
     // nothing grows between a screen and whoever stands in front of it
-    let roof = 99;
-    for (const { pos, ry } of SPOTS) {
+    let roof = 99, wash = 0;
+    for (const { pos, ry, s } of SPOTS) {
       const dx = x - pos.x, dz = z - pos.z, out = dx * Math.sin(ry) + dz * Math.cos(ry), side = Math.abs(dx * Math.cos(ry) - dz * Math.sin(ry));
-      if (out > -1.5 && out < 17 && side < 8) roof = 1;
+      if (out > -1.5 && out < 17 && side < 5.2 * s + 2.4) { roof = 1; if (out > 0) wash = Math.max(wash, Math.exp(-out / (4.2 * s)) * (1 - band(side, 4.4 * s, 5.2 * s + 2.4))); }
     }
     const top = ink ? 3 : lava ? -1 : Math.min(roof + (hash(x, z) > 0.7 ? 1 : 0), Math.round(far > 0 ? hills : plain));
-    const cell = { x, z, top, ink, lava, glow: 0, shade: 1 };
+    const cell = { x, z, top, ink, lava, wash, glow: 0, spill: 0, shade: 1 };
     at.set(`${ix}|${iz}`, cell); cell.ix = ix; cell.iz = iz;
     cells.push(cell);
   }
@@ -54,7 +54,7 @@ function land() {
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = at.get(`${c.ix + dx}|${c.iz + dz}`); if (n && n.top > c.top) higher += Math.min(2, n.top - c.top); }
     c.shade = 1 - Math.min(0.7, higher * 0.075);
     if (c.lava) continue;
-    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) { const n = at.get(`${c.ix + dx}|${c.iz + dz}`); if (n?.lava) c.glow = Math.max(c.glow, 1 - Math.hypot(dx, dz) / 5.5); }
+    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) { const n = at.get(`${c.ix + dx}|${c.iz + dz}`); if (n?.lava) c.glow = Math.max(c.glow, 1 - Math.hypot(dx, dz) / 5.5); if (n?.ink) c.spill += Math.exp(-Math.hypot(dx, dz) * 0.8) * 0.42; }
   }
   return cells;
 }
@@ -63,7 +63,7 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 400);
   const post = { bloom: 0.34, k: 0.05, ca: 0.6, vig: 1, grain: 0.03, fade: 0 };
-  const SUN = V3(-0.3, 0.13, -1).normalize();
+  const SUN = V3(0, 0.4, -1).normalize();
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -73,14 +73,16 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
       uniform vec3 uSun; uniform float uDay; varying vec3 vDir;
       ${NOISE}
       void main(){
-        vec3 d = normalize(vDir);
-        float up = max(d.y, 0.0), a = dot(d, uSun);
-        float disc = smoothstep(0.99655, 0.9969, a);
-        float ember = exp(-up*9.0)*smoothstep(-0.25, 1.0, a);
-        vec3 c = vec3(0.42,0.1,0.022)*ember*0.9 + vec3(1.0,0.32,0.07)*exp(-(1.0 - a)*26.0)*0.34;
-        float bars = smoothstep(0.42, 0.62, fbm(vec2(d.x*3.0, d.y*26.0)))*exp(-up*7.0);
-        c *= 1.0 - 0.55*bars;
-        c += vec3(1.0,0.42,0.12)*disc*(5.0 - 3.6*bars)*step(0.0, d.y);
+        vec3 d = normalize(vDir), right = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), top = cross(right, uSun);
+        float up = max(d.y, 0.0), ahead = dot(d, uSun);
+        vec2 q = vec2(dot(d, right), dot(d, top))/max(ahead, 0.05), e = abs(q) - 0.165;
+        float edge = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0), front = step(0.05, ahead);
+        // a square sun, eclipsed: the light only leaks past its edge and leans to one corner
+        float lean = 0.05 + 1.5*pow(smoothstep(-0.3, 0.24, -q.x*0.6 - q.y), 1.6);
+        float veil = 0.75 + 0.5*fbm(q*5.0 + 3.0);
+        vec3 c = vec3(0.0025, 0.0028, 0.0034) + vec3(0.36, 0.085, 0.018)*exp(-up*19.0)*smoothstep(0.1, 1.0, ahead)*0.4;
+        c += (vec3(1.0, 0.3, 0.06)*exp(-max(edge, 0.0)*13.0)*0.2 + vec3(0.6, 0.12, 0.02)*exp(-max(edge, 0.0)*5.0)*0.045)*step(0.0, edge)*lean*veil*front;
+        c += vec3(1.0, 0.5, 0.2)*exp(-pow((edge - 0.002)/0.0022, 2.0))*(0.25 + 6.0*lean)*front;
         gl_FragColor = vec4(c*uDay*smoothstep(-0.02, 0.01, d.y), 1.0);
       }`,
   }));
@@ -91,42 +93,32 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
   const data = { from: new Float32Array(count * 4), lit: new Float32Array(count * 2), kind: new Float32Array(count * 4) };
   const split = COLS * 3, tiles = [];
   for (let j = 0; j < 14; j++) for (let i = -18; i < 18; i++) tiles.push({ th: ((i + 0.5) / split) * Math.PI * 2, y: (j + 0.5) * (ROWH / 2) - 2.15 });
-  tiles.sort((a, b) => hash(a.th * 91, a.y) - hash(b.th * 91, b.y));
-  const landing = cells.filter((c) => c.ink || (Math.abs(c.x) < 17 && Math.abs(c.z) < 9)).sort((a, b) => b.ink - a.ink || hash(a.x, a.z) - hash(b.x, b.z)).slice(0, tiles.length);
-  const flier = new Map(landing.map((c, i) => [c, tiles[i]]));
+  const landing = cells.filter((c) => c.ink || (Math.abs(c.x) < 17 && Math.abs(c.z) < 9)).sort((a, b) => b.ink - a.ink || Math.abs(a.x) + Math.abs(a.z) * 1.6 - Math.abs(b.x) - Math.abs(b.z) * 1.6).slice(0, tiles.length);
   const blockMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0 });
-  const own = { uK: { value: 0 }, uTime: { value: 0 }, uWord: hall.wall.tWord, uWordBox: hall.wall.uWordBox, uLava: { value: 1 }, uInk: { value: 0 }, uCrust: { value: new THREE.Vector2(10, 38) } };
+  const own = { uK: { value: 0 }, uTime: { value: 0 }, uWord: hall.tile.tWord, uWordBox: hall.tile.uWordBox, uLava: { value: 1 }, uInk: { value: 0 }, uOpen: { value: 0 }, uCrust: { value: new THREE.Vector2(10, 38) } };
   blockMaterial.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, own);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
       attribute vec4 aFrom; attribute vec4 aKind; uniform float uK; uniform vec4 uWordBox;
-      varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying vec2 vWall;
-      mat3 turn(vec3 a, float r){ float c = cos(r), s = sin(r), t = 1.0 - c; return mat3(t*a.x*a.x+c, t*a.x*a.y+s*a.z, t*a.x*a.z-s*a.y, t*a.x*a.y-s*a.z, t*a.y*a.y+c, t*a.y*a.z+s*a.x, t*a.x*a.z+s*a.y, t*a.y*a.z-s*a.x, t*a.z*a.z+c); }`)
+      varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying float vUp; varying vec2 vWall;`)
       .replace("#include <beginnormal_vertex>", `
         vec3 end = vec3(instanceMatrix[3]); float tall = instanceMatrix[1][1];
         float delay = aKind.x, wall = step(-900.0, aFrom.w);
-        float k = clamp(uK*1.55 - delay*0.55, 0.0, 1.0); k = k*k*(3.0 - 2.0*k);
-        vec3 objectNormal = normal; vec3 spot;
-        if (k < 1.0) {
-          if (wall > 0.5) {
-            float ca = cos(-aFrom.w), sa = sin(-aFrom.w);
-            mat3 face = mat3(ca, 0.0, -sa, 0.0, 1.0, 0.0, sa, 0.0, ca);
-            vec3 axis = normalize(vec3(delay - 0.5, 0.6, fract(delay*7.3) - 0.5));
-            mat3 spin = turn(axis, sin(k*3.14159)*(1.2 + delay*2.4));
-            float grown = smoothstep(0.86, 1.0, k);
-            vec3 slim = position*mix(vec3(0.86, 0.88, 0.1), vec3(0.94), smoothstep(0.05, 0.5, k));
-            slim = mix(slim, position*vec3(1.0, tall, 1.0), grown);
-            vec3 q = spin*mix(face*slim, slim, smoothstep(0.0, 0.7, k));
-            spot = mix(aFrom.xyz, end + vec3(0.0, (tall - 1.0)*0.5*(1.0 - grown), 0.0), k) + q + vec3(0.0, 1.0, 1.4)*sin(k*3.14159)*(1.0 + 4.0*delay);
-            objectNormal = normalize(spin*mix(face*normal, normal, smoothstep(0.0, 0.7, k)));
-          } else spot = end + position*vec3(1.0, tall, 1.0) - vec3(0.0, (1.0 - k)*(16.0 + 14.0*delay), 0.0);
-        } else spot = end + position*vec3(1.0, tall, 1.0);
-        vFace = normal; vKind = aKind; vFly = wall*(1.0 - smoothstep(0.35, 0.95, k));
-        vWall = vec2(aFrom.w*10.0 + position.x*${((Math.PI * 2 * R) / (COLS * 3)).toFixed(5)} - uWordBox.z, aKind.y + position.y*${(ROWH / 2).toFixed(4)} - uWordBox.w)/uWordBox.xy + 0.5;
+        float k = clamp(uK*1.9 - delay*0.9, 0.0, 1.0); k = k*k*(3.0 - 2.0*k);
+        vec3 objectNormal = normal; vec3 spot = end + position*vec3(1.0, tall, 1.0);
+        if (k < 1.0 && wall > 0.5) {
+          float yaw = -aFrom.w*(1.0 - k), lie = 1.5708*(1.0 - smoothstep(0.08, 0.92, k)), grown = smoothstep(0.84, 1.0, k);
+          mat3 face = mat3(cos(yaw), 0.0, -sin(yaw), 0.0, 1.0, 0.0, sin(yaw), 0.0, cos(yaw))*mat3(1.0, 0.0, 0.0, 0.0, cos(lie), sin(lie), 0.0, -sin(lie), cos(lie));
+          vec3 slab = mix(vec3(0.9, 0.16, 0.935), vec3(1.0, tall, 1.0), grown);
+          spot = mix(aFrom.xyz, end + vec3(0.0, tall*0.5, 0.0), k) + vec3(0.0, 0.7, 1.0)*sin(k*3.14159)*(1.4 + 2.2*delay) + face*(position*slab - vec3(0.0, slab.y*0.5, 0.0));
+          objectNormal = face*normal;
+        } else spot.y -= (1.0 - k)*(9.0 + 8.0*delay);
+        vFace = normal; vKind = aKind; vFly = wall*(1.0 - smoothstep(0.25, 0.9, k)); vUp = k;
+        vWall = vec2(aFrom.w*10.0 + position.x*${((Math.PI * 2 * R) / (COLS * 3)).toFixed(5)} - uWordBox.z, aKind.y - position.z*${(ROWH / 2).toFixed(4)} - uWordBox.w)/uWordBox.xy + 0.5;
         objectNormal.y *= tall;`)
       .replace("#include <begin_vertex>", "vec3 transformed = (spot - end)/vec3(1.0, tall, 1.0); vWorld = k < 1.0 ? end + position*vec3(1.0, tall, 1.0) : spot;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
-      uniform float uTime, uLava, uInk; uniform vec2 uCrust; uniform sampler2D uWord; varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying vec2 vWall;
+      uniform float uTime, uLava, uInk, uOpen; uniform vec2 uCrust; uniform sampler2D uWord; varying vec3 vWorld; varying vec3 vFace; varying vec4 vKind; varying float vFly; varying float vUp; varying vec2 vWall;
       ${NOISE}`)
       .replace("#include <color_fragment>", `
         vec3 an = abs(vFace);
@@ -134,7 +126,7 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
         vec3 block = floor(vWorld - vFace*0.5);
         float each = hash21(block.xz + block.y*17.0);
         vec2 pixel = floor(q*8.0);
-        float grain = hash21(pixel*0.37 + each*31.0);
+        float grain = mix(hash21(pixel*0.37 + each*31.0), 0.5, smoothstep(12.0, 34.0, distance(vWorld, cameraPosition)));
         vec2 e = abs(fract(q) - 0.5);
         float seam = smoothstep(0.5, 0.455, max(e.x, e.y));
         float lava = step(0.5, vKind.w)*step(0.5, vFace.y);
@@ -151,36 +143,57 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
         totalEmissiveRadiance = molten*lava*uLava;
         float low = exp(-max(vWorld.y + 1.0, 0.0)*0.42);
         totalEmissiveRadiance += vec3(1.0,0.26,0.045)*vKind.y2*low*(1.0 - lava)*(0.4 + 0.6*(1.0 - topped))*(0.5 + 0.6*grain)*0.22*uLava;
-        totalEmissiveRadiance += vec3(1.25,1.27,1.28)*vGlow.y*uInk*topped*(0.78 + 0.22*grain)*seam;
-        if (vFly > 0.0) {
-          vec2 inside = step(vec2(0.0), vWall)*step(vWall, vec2(1.0));
-          float ink = texture2D(uWord, clamp(vWall, 0.0, 1.0)).r*inside.x*inside.y*step(0.5, vFace.z);
-          diffuseColor.rgb *= 1.0 - vFly;
-          totalEmissiveRadiance = totalEmissiveRadiance*(1.0 - vFly) + (vec3(1.15,1.17,1.18)*ink + vec3(0.006))*vFly;
-        }`);
-    sh.vertexShader = sh.vertexShader.replace("attribute vec4 aKind;", "attribute vec4 aKind; attribute vec2 aGlow;").replace("varying vec4 vKind;", "varying vec4 vKind; varying vec2 vGlow;").replace("vKind = aKind;", "vKind = aKind; vGlow = aGlow;");
-    sh.fragmentShader = sh.fragmentShader.replace("varying vec4 vKind;", "varying vec4 vKind; varying vec2 vGlow;").replace("vKind.y2", "vGlow.x");
+        vec2 inside = step(vec2(0.0), vWall)*step(vWall, vec2(1.0));
+        float word = vFly > 0.0 ? texture2D(uWord, clamp(vWall, 0.0, 1.0)).r*inside.x*inside.y : 0.0;
+        totalEmissiveRadiance *= 1.0 - vFly;
+        totalEmissiveRadiance += vec3(1.02,1.04,1.05)*mix(vGlow.y, word, vFly)*uInk*topped*(0.8 + 0.2*grain)*mix(seam, 1.0, vFly);
+        totalEmissiveRadiance += base*vec3(1.0,1.02,1.04)*vGlow.z*uInk*smoothstep(0.6, 1.0, vUp)*(1.0 - vFly)*3.4;
+        totalEmissiveRadiance += base*vec3(0.8,0.92,1.1)*vGlow.w*uOpen*3.2;
+        diffuseColor.rgb *= 1.0 - 0.8*vFly;`);
+    sh.vertexShader = sh.vertexShader.replace("attribute vec4 aKind;", "attribute vec4 aKind; attribute vec4 aGlow;").replace("varying vec4 vKind;", "varying vec4 vKind; varying vec4 vGlow;").replace("vKind = aKind;", "vKind = aKind; vGlow = aGlow;");
+    sh.fragmentShader = sh.fragmentShader.replace("varying vec4 vKind;", "varying vec4 vKind; varying vec4 vGlow;").replace("vKind.y2", "vGlow.x");
   };
   const blocks = new THREE.InstancedMesh(geometry, blockMaterial, count);
-  const m4 = new THREE.Matrix4(), glow = new Float32Array(count * 2);
+  const m4 = new THREE.Matrix4(), glow = new Float32Array(count * 4);
   cells.forEach((c, i) => {
     const h = c.top + DEEP - (hash(c.x, c.z) * 5 | 0);
     m4.makeScale(1, h, 1).setPosition(c.x, c.top - h / 2, c.z);
     blocks.setMatrixAt(i, m4);
-    const tile = flier.get(c);
-    if (tile) data.from.set([Math.sin(tile.th) * R * SCALE + FROM.x, tile.y * SCALE + FROM.y, -Math.cos(tile.th) * R * SCALE + FROM.z, tile.th], i * 4);
-    else data.from.set([0, 0, 0, -999], i * 4);
-    data.kind.set([tile ? hash(c.x * 3, c.z) : band(Math.hypot(c.x * 0.6, c.z), 0, 60) * 0.7 + hash(c.x, c.z) * 0.3, tile ? tile.y : 0, c.shade, c.lava ? 1 : 0], i * 4);
-    glow[i * 2] = c.glow; glow[i * 2 + 1] = c.ink ? 1 : 0;
+    data.from.set([0, 0, 0, -999], i * 4);
+    data.kind.set([band(Math.hypot(c.x * 0.6, c.z), 4, 60) * 0.85 + hash(c.x, c.z) * 0.15, 0, c.shade, c.lava ? 1 : 0], i * 4);
+    glow.set([c.glow, c.ink ? 1 : 0, c.ink ? 0 : Math.min(c.spill, 1), c.wash], i * 4);
+    c.i = i;
   });
   geometry.setAttribute("aFrom", new THREE.InstancedBufferAttribute(data.from, 4));
   geometry.setAttribute("aKind", new THREE.InstancedBufferAttribute(data.kind, 4));
-  geometry.setAttribute("aGlow", new THREE.InstancedBufferAttribute(glow, 2));
+  geometry.setAttribute("aGlow", new THREE.InstancedBufferAttribute(glow, 4));
+  // the lit tiles of TAKE are the ones that land as the lit blocks of SKELL, so the light travels and nothing is swapped
+  function match() {
+    const image = own.uWord.value.image, box = own.uWordBox.value, c = document.createElement("canvas"), w = (c.width = 256), h = (c.height = Math.round(256 * image.height / image.width));
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(image, 0, 0, w, h);
+    const px = x.getImageData(0, 0, w, h).data;
+    for (const t of tiles) {
+      const u = (t.th * R - box.z) / box.x + 0.5, v = (t.y - box.w) / box.y + 0.5;
+      t.lit = u > 0 && u < 1 && v > 0 && v < 1 && px[(Math.floor((1 - v) * h) * w + Math.floor(u * w)) * 4] > 60;
+    }
+    const across = (a, b) => a.x - b.x || a.z - b.z, along = (a, b) => a.th - b.th || b.y - a.y;
+    const lit = tiles.filter((t) => t.lit).sort(along), ink = landing.filter((l) => l.ink).sort(across), rest = landing.filter((l) => !l.ink).sort(across), used = new Set();
+    const pairs = ink.map((l, i) => { const t = lit[Math.floor(i * lit.length / ink.length)]; used.add(t); return [l, t]; });
+    const others = tiles.filter((t) => !used.has(t)).sort(along);
+    rest.forEach((l, i) => pairs.push([l, others[Math.floor(i * others.length / rest.length)]]));
+    for (const [l, t] of pairs) {
+      data.from.set([Math.sin(t.th) * R * SCALE + FROM.x, t.y * SCALE + FROM.y, -Math.cos(t.th) * R * SCALE + FROM.z, t.th], l.i * 4);
+      data.kind[l.i * 4] = clamp((Math.abs(t.th) * R * 0.45 + t.y + 2.15) / 9) * 0.86 + hash(t.th * 91, t.y) * 0.14;
+      data.kind[l.i * 4 + 1] = t.y;
+    }
+    geometry.attributes.aFrom.needsUpdate = geometry.attributes.aKind.needsUpdate = true;
+  }
   blocks.castShadow = blocks.receiveShadow = true;
   blocks.frustumCulled = false;
   scene.add(blocks);
 
-  const sun = new THREE.DirectionalLight(0xff8a3c, 9);
+  const sun = new THREE.DirectionalLight(0xff7630, 6);
   sun.position.copy(SUN).multiplyScalar(80).add(V3(0, 0, -15));
   sun.target.position.set(0, 0, -15);
   sun.castShadow = true;
@@ -194,10 +207,12 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
   scene.add(sun, sun.target, fill, back);
 
   const env = new THREE.Scene();
-  lightCard(env, 60, 5, [0, 3, -30], 3.2, [1, 0.36, 0.1]);
-  lightCard(env, 6, 6, [-9, 6, -28], 26, [1, 0.5, 0.2]);
+  lightCard(env, 60, 1.6, [0, 1, -30], 2.6, [1, 0.36, 0.1]);
+  [[0, 6.2, 13, 0.7], [0, -6.2, 13, 1.4], [-6.2, 0, 0.7, 13], [6.2, 0, 0.7, 13]].forEach(([x, y, w, h]) => lightCard(env, w, h, [x, 9 + y, -28], 16, [1, 0.46, 0.16]));
   lightCard(env, 40, 0.8, [0, 26, 6], 2.4, [0.75, 0.85, 1]);
   lightCard(env, 1.2, 30, [24, 4, 10], 1.8, [0.75, 0.85, 1]);
+  lightCard(env, 3, 26, [-15, 6, 22], 3.6, [0.86, 0.93, 1]);
+  lightCard(env, 22, 1.4, [6, 20, 18], 5, [0.86, 0.93, 1]);
   lightCard(env, 60, 60, [0, -20, 0], 0.05, [1, 0.3, 0.08]);
   const envMap = bakeEnv(renderer, env);
 
@@ -217,11 +232,37 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     const body = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.12, envMap, envMapIntensity: 1.5 }));
     emblem.add(body);
   }
-  emblem.position.set(0, 17, -52);
+  emblem.position.set(0, 17.4, -52);
   scene.add(emblem);
 
   const W = 10.4, H = 5.85;
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 0.4, metalness: 0.7, envMap, envMapIntensity: 0.8 });
+  const plate = new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 0.35, metalness: 0.6, envMap, envMapIntensity: 0.7 });
+  // every capture is a wall of tiles like the one that says TAKE, it turns over piece by piece when you get close
+  const leaves = (() => {
+    const nx = 16, ny = 9, w = W / nx, h = H / ny, pos = [], uv = [], nor = [], cell = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const cx = (i + 0.5) * w - W / 2, cy = (j + 0.5) * h - H / 2;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) {
+        const x = cx + a * w / 2, y = cy + b * h / 2;
+        pos.push(x, y, 0); uv.push(x / W + 0.5, y / H + 0.5); nor.push(0, 0, 1); cell.push(cx, cy, hash(i + 3, j + 5));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    [["position", pos, 3], ["uv", uv, 2], ["normal", nor, 3], ["aCell", cell, 3]].forEach(([name, list, n]) => g.setAttribute(name, new THREE.Float32BufferAttribute(list, n)));
+    return g;
+  })();
+  function leafMaterial() {
+    const m = screenMaterial({ rim: 0.05, blank });
+    m.side = THREE.DoubleSide; m.uniforms.uOpen = { value: 0 };
+    m.vertexShader = m.vertexShader.replace("void main(){", "attribute vec3 aCell; uniform float uOpen; varying float vOpen;\n      void main(){")
+      .replace("vec3 q = position, n = normal;", `vec3 q = position - vec3(aCell.xy, 0.0), n = normal;
+        float o = clamp(uOpen*2.1 - (aCell.x/${W.toFixed(1)} + 0.5)*0.55 - (aCell.y/${H.toFixed(2)} + 0.5)*0.4 - aCell.z*0.15, 0.0, 1.0); o = o*o*(3.0 - 2.0*o); vOpen = o;
+        float turn = (1.0 - o)*3.14159, c = cos(turn), z = sin(turn);
+        q.xy *= mix(0.93, 1.0, smoothstep(0.7, 1.0, o));
+        q = vec3(q.x, q.y*c - q.z*z, q.y*z + q.z*c) + vec3(aCell.xy, z*0.75); n = vec3(0.0, -z, c);`);
+    m.fragmentShader = m.fragmentShader.replace("void main(){", "varying float vOpen;\n      void main(){").replace("gl_FragColor = vec4(", "if (!gl_FrontFacing) { gl_FragColor = vec4(vec3(0.012, 0.0125, 0.014)*(0.6 + 2.0*fres), 1.0); return; }\n        gl_FragColor = vec4(");
+    return m;
+  }
   const captures = [];
   function setCaptures(list) {
     captures.splice(0).forEach((c) => { c.group.removeFromParent(); c.face.material.dispose(); });
@@ -229,17 +270,17 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     list.forEach((item, i) => {
       const spot = SPOTS[i === last ? 2 : i % 2];
       const group = new THREE.Group();
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(W, H), screenMaterial({ rim: 0.05, blank }));
+      const face = new THREE.Mesh(leaves, leafMaterial());
       const u = face.material.uniforms;
       u.tMap.value = item.texture || blank; u.uTexAspect.value.setScalar(shape(item.texture)); u.uLift.value.setScalar(item.texture ? lift(item.texture) : 1);
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(W + 0.24, H + 0.24, 0.3), frameMat);
-      frame.position.z = -0.17; frame.castShadow = true;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.26), plate);
+      frame.position.z = -0.15; frame.castShadow = true;
       group.add(face, frame);
       group.position.copy(spot.pos).add(V3(0, 0, i > 2 && i !== last ? -4 * i : 0));
-      group.rotation.y = spot.ry;
+      group.rotation.y = spot.ry; group.scale.setScalar(spot.s);
       face.userData.index = i;
       scene.add(group);
-      captures.push({ group, face });
+      captures.push({ group, face, at: i === last ? 0.6 : 0.28 + (i % 2) * 0.17 });
     });
     sun.shadow.needsUpdate = true;
     paint();
@@ -254,9 +295,9 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
       { p: 0, pos: V3(0, n ? 46 : 23.5, n ? 8 : 21.5), look: V3(0, 0, n ? -0.4 : 0.2), fov: 42, roll: n ? Math.PI / 2 : 0 },
       { p: 0.13, pos: V3(0, n ? 43 : 22, n ? 8 : 20.5), look: V3(0, 0, n ? -0.4 : -0.6), fov: 42, roll: n ? Math.PI / 2 : 0 },
       { p: 0.27, pos: V3(n ? 0 : -1.5, n ? 34 : 17.5, n ? 14 : 18), look: V3(0, 0, n ? -5 : -2.2), fov: 42, roll: n ? Math.PI / 5 : 0 },
-      { p: 0.44, pos: V3(1.2, 8.6, n ? 5 : -2.5), look: V3(n ? -4 : -3.4, 5.4, -24), fov: 42, curve: true },
-      { p: 0.6, pos: V3(-2.4, 6.6, n ? -8 : -13.5), look: V3(n ? 5 : 4.6, 6.6, -36), fov: 42, curve: true },
-      { p: 0.78, pos: V3(0, 5.2, n ? -10 : -22), look: V3(0, n ? 10.5 : 9.6, -48), fov: 42, curve: true },
+      { p: 0.45, pos: V3(n ? -1 : -3.6, 5.4, n ? 6 : -3), look: V3(n ? 6.5 : 4.4, n ? 9.5 : 9, -24), fov: 42, curve: true },
+      { p: 0.6, pos: V3(3.4, 5, n ? -8 : -15), look: V3(n ? -6 : -8.6, n ? 9 : 8, -36), fov: 42, curve: true },
+      { p: 0.78, pos: V3(0, 4.4, n ? -10 : -21), look: V3(0, n ? 12 : 11, -48), fov: 42, curve: true },
       { p: 0.9, pos: V3(0, 6, -45 + d * 2), look: V3(0, 6.8, -45), fov: 42 },
       { p: 1, pos: V3(0, door.pos.y, -45 + d), look: V3(0, door.pos.y, -46), fov: 42 },
     ]);
@@ -276,7 +317,7 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     const c = captures[i];
     if (!c || !window.takeScroll || window.takeScroll.name !== "skell") return;
     const now = performance.now() / 1000;
-    const tan = Math.tan(THREE.MathUtils.degToRad(21)), d = Math.max(H / (2 * tan * 0.78), W / (2 * tan * camera.aspect * 0.86));
+    const tan = Math.tan(THREE.MathUtils.degToRad(21)), d = c.group.scale.x * Math.max(H / (2 * tan * 0.78), W / (2 * tan * camera.aspect * 0.86));
     const n = V3(0, 0, 1).applyQuaternion(c.group.quaternion);
     if (focus.b < 0.02) { focus.pos0.copy(c.group.position).addScaledVector(n, d); focus.look0.copy(c.group.position); }
     else { focus.pos0.copy(focus.pos); focus.look0.copy(focus.look); }
@@ -328,8 +369,8 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     own.uLava.value = ease(band(own.uK.value, 0.55, 1));
     sky.material.uniforms.uDay.value = ease(band(own.uK.value, 0.2, 0.8));
     const day = sky.material.uniforms.uDay.value, above = 1 - ease(band(q, 0.24, 0.4));
-    own.uInk.value = ease(band(own.uK.value, 0.55, 0.95)) * above;
-    sun.intensity = 9 * day; fill.intensity = mix(0.9, 2.2, above) * day; back.intensity = mix(0.55, 2.4, above) * mix(0.35, 1, day);
+    own.uInk.value = above; own.uOpen.value = ease(band(q, 0.34, 0.5));
+    sun.intensity = 6 * day; fill.intensity = mix(0.9, 2.2, above) * day; back.intensity = mix(1.1, 2.4, above) * mix(0.35, 1, day);
     sun.shadow.intensity = band(own.uK.value, 0.85, 1);
 
     const v = path.at(q);
@@ -356,16 +397,18 @@ export function createSkell({ renderer, lite, calm, blank, hall }) {
     captures.forEach((c, i) => {
       const u = c.face.material.uniforms;
       u.uGain.value = near * mix(1, i === focus.i ? 1.05 : 0.35, focus.b) * 1.02;
+      u.uOpen.value = Math.max(band(q, c.at, c.at + 0.16), i === focus.i ? focus.b : 0);
       c.group.visible = q > 0.02;
     });
     emblem.visible = q > 0.3;
     emblem.rotation.y = calm ? -0.25 : -0.25 + Math.sin(t * 0.3) * 0.22 + pointer.x * 0.2;
-    emblem.position.y = 17 + (1 - ease(band(q, 0.4, 0.62))) * 3 + (calm ? 0 : Math.sin(t * 0.6) * 0.12);
+    emblem.position.y = 17.4 + (1 - ease(band(q, 0.4, 0.62))) * 3 + (calm ? 0 : Math.sin(t * 0.6) * 0.12);
     post.k = mix(0.05, 0, band(q, 0.75, 0.95)) * (1 - focus.b);
     post.ca = 0.6 * (1 - band(q, 0.8, 0.95)); post.vig = 1 - band(q, 0.88, 1); post.bloom = mix(0.34, 0.12, band(q, 0.85, 1));
   }
   function resize(w, h) {
     narrow = w / h < 0.9;
+    match();
     own.uCrust.value.set(narrow ? 22 : 10, narrow ? 58 : 38);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     plot();
