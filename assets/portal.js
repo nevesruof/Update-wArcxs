@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js";
-import { Reflector } from "./vendor/three-r170.js";
+import * as THREE from "./vendor/three-r170.js?v=15";
+import { Reflector } from "./vendor/three-r170.js?v=15";
 
 export const K = 12;
 export const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
@@ -59,7 +59,7 @@ const rowFrag = `
     float a = max(max(m.r, m.g), m.b);
     vec3 text = (vec3(1.12)*m.r + vec3(0.42,0.44,0.47)*m.g + uAccent*m.b)/max(a, 0.001);
     float inBar = step(vUv.x, uBar)*step(0.045, vUv.y)*step(vUv.y, 0.985);
-    vec3 col = mix(text, mix(vec3(1.05), vec3(0.012), a), inBar);
+    vec3 col = mix(text, mix(vec3(0.84), vec3(0.012), a), inBar);
     float alpha = mix(a, 1.0, inBar);
     if (uMirror > 0.5) { float below = uFloor - vWorld.y; alpha *= 0.3*exp(-below*0.9); col *= 0.8; if (below < 0.0) discard; }
     gl_FragColor = vec4(col, alpha*uOpacity);
@@ -122,7 +122,7 @@ const wallFrag = `
     gl_FragColor = vec4(col*uGlow, 1.0);
   }`;
 
-export function createLinks({ lite, calm, renderer }) {
+export function createLinks({ lite, calm }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
   const camera = new THREE.PerspectiveCamera(40, 1, 0.3, 600);
@@ -133,7 +133,6 @@ export function createLinks({ lite, calm, renderer }) {
   let typed = "";
   let narrow = innerWidth / innerHeight < 0.9;
   let hover = -1;
-  const groups = [];
   let finalCam = { pos: new THREE.Vector3(0, 2.6, -7), look: new THREE.Vector3(0, 2.3, ZL), fov: 36 };
 
   const termBg = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w * K, GLASS.h * K), new THREE.MeshBasicMaterial({ color: new THREE.Color("#07090b").multiplyScalar(1.3), transparent: true, depthWrite: false }));
@@ -389,7 +388,7 @@ export function createLinks({ lite, calm, renderer }) {
   }
 
   const tmp = new THREE.Vector3();
-  function pose({ reveal, space, here, t, dt, pointer = { x: 0, y: 0 } }) {
+  function pose({ reveal, space, here, t, dt }) {
     termBg.material.opacity = 1 - sm(clamp01(space));
     termBg.visible = termBg.material.opacity > 0.002;
     const n = lines.length;

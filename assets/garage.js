@@ -1,0 +1,293 @@
+import * as THREE from "./vendor/three-r170.js?v=15";
+import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix } from "./kit.js?v=15";
+import { loadPorsche, PROFILE } from "./porsche.js?v=15";
+
+const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
+
+// i look the tubes up analytically instead of baking them, so a reflection stays sharp at any size and slides where the body bends
+const LIGHTS = `
+  uniform float uRun, uCross, uLong, uSide; uniform vec2 uStrip; uniform vec3 uRim;
+  float tube(float d, float w, float b){ return smoothstep(w + b, max(w - b, 0.0), abs(d))*w/(w + b*0.75); }
+  float ceiling_(vec2 q, float b){
+    float len = smoothstep(2.7 + b, 2.7 - b, abs(q.x));
+    float z = mod(q.y + uRun, ${PERIOD.toFixed(2)}) - ${(PERIOD / 2).toFixed(2)};
+    float far = smoothstep(26.0, 9.0, abs(q.y));
+    return uCross*tube(z, 0.055, b)*len*far + uLong*tube(abs(q.x) - 1.25, 0.16, b)*smoothstep(4.2 + b, 4.2 - b, abs(q.y)) + uStrip.y*tube(q.y - uStrip.x, 0.07, b)*len;
+  }
+  float wall_(vec2 q, float b){
+    float z = mod(q.y + uRun, ${(PERIOD * 2).toFixed(2)}) - ${PERIOD.toFixed(2)};
+    return uSide*tube(q.x - 1.75, 0.05, b)*smoothstep(2.1 + b, 2.1 - b, abs(z))*smoothstep(26.0, 9.0, abs(q.y));
+  }
+  float roomAt(vec3 p, vec3 r, float rough){
+    float up = min((${H.toFixed(2)} - p.y)/max(r.y, 0.02), 40.0), out_ = min((sign(r.x)*${SIDE.toFixed(2)} - p.x)/(abs(r.x) < 0.02 ? 0.02*sign(r.x) : r.x), 40.0);
+    vec2 c = (p + r*up).xz, w = (p + r*out_).yz;
+    // a reflection thinner than a pixel would crawl, so the blur never goes under what one pixel covers
+    float bc = 0.01 + rough*up*0.55 + min(length(fwidth(c)), 1.5)*0.55, bw = 0.01 + rough*out_*0.55 + min(length(fwidth(w)), 1.5)*0.55;
+    float sum = r.y > 0.02 ? ceiling_(c, bc) : 0.0;
+    if (abs(r.x) > 0.02) {
+      sum += wall_(w, bw);
+      if (r.x < 0.0) sum += uRim.z*smoothstep(uRim.x - 0.5, uRim.x + 0.4, w.y)*smoothstep(uRim.y + 0.4, uRim.y - 0.5, w.y)*smoothstep(-0.4, 0.5, w.x)*smoothstep(4.2, 2.6, w.x);
+    }
+    return sum;
+  }`;
+const INJECT = `
+  {
+    vec3 rn = inverseTransformDirection(normal, viewMatrix), rv = normalize(cameraPosition - vRoom);
+    vec3 rr = reflect(-rv, rn);
+    float nv = clamp(dot(rn, rv), 0.0, 1.0), edge = pow(1.0 - min(nv + fwidth(nv)*0.6, 1.0), 5.0);
+    vec3 warm = vec3(1.0, 0.975, 0.94);
+    float rough = material.roughness;
+    vec3 f0 = material.specularColor;
+    vec3 lit = roomAt(vRoom, rr, rough)*(f0 + (1.0 - f0)*edge*(1.0 - rough))*9.0;
+    #ifdef USE_CLEARCOAT
+      vec3 cn = inverseTransformDirection(clearcoatNormal, viewMatrix);
+      float cv = clamp(dot(cn, rv), 0.0, 1.0), ce = pow(1.0 - min(cv + fwidth(cv)*0.6, 1.0), 5.0);
+      lit += roomAt(vRoom, reflect(-rv, cn), 0.004)*(0.045 + 0.955*ce)*11.0;
+    #endif
+    float over = uCross*0.5 + uLong*0.9 + uStrip.y*0.7*exp(-pow((vRoom.z - uStrip.x)/0.8, 2.0));
+    lit += diffuseColor.rgb*over*pow(max(rn.y*0.5 + 0.5, 0.0), 2.0)*0.3*(1.0 - metalnessFactor*0.6);
+    lit += uFill*(min(diffuseColor.rgb*1.5 + 0.014, vec3(0.26))*(0.25 + 0.75*nv)*(0.45 + 0.55*max(rn.y*0.6 + 0.5, 0.0)) + vec3(0.72, 0.84, 1.0)*pow(1.0 - nv, 3.0)*0.15);
+    outgoingLight += lit*warm/max(diffuseColor.a, 0.35);
+  }`;
+
+const PARTS = {
+  wheel0: [10, 13, 17, 20], wheel1: [25, 28, 32, 35], wheel2: [40, 43, 47, 50], wheel3: [55, 58, 62, 65],
+  brake0: [164, 180, 183], brake1: [168, 187, 190], brake2: [176, 194, 197], brake3: [172, 201, 204],
+  shell: [96, 153, 87, 90, 117, 120, 123, 126, 129], glass: [81, 84, 327, 330],
+  right: [208, 211, 214, 217, 220, 223, 226, 229, 232, 235], left: [239, 242, 245, 248, 251, 254, 257, 260, 263, 266],
+  front: [72, 78, 102, 105, 132, 147, 150], rear: [69, 75, 99, 108, 111, 114, 144],
+  seat: [160, 342, 345, 348], steer: [277, 280, 284, 287], under: [93, 135, 141],
+};
+const APART = {
+  glass: [0, 1.72, 0.1, 0], wing: [0, 1.5, -0.95, 0.02], shell: [0, 1.16, 0, 0.08],
+  right: [1.25, 0.5, 0.05, 0.16], left: [-1.25, 0.5, 0.05, 0.16], front: [0, 0.55, 1.0, 0.2], rear: [0, 0.62, -1.0, 0.22],
+  wheel0: [1.05, 0, 0.3, 0.26], wheel1: [1.05, 0, -0.3, 0.29], wheel2: [-1.05, 0, -0.3, 0.32], wheel3: [-1.05, 0, 0.3, 0.35],
+  brake0: [0.55, 0, 0.16, 0.34], brake1: [0.55, 0, -0.16, 0.36], brake2: [-0.55, 0, -0.16, 0.38], brake3: [-0.55, 0, 0.16, 0.4],
+  steer: [0, 0.42, 0.42, 0.42], seat: [0, 0.46, -0.1, 0.44], under: [0, -0.42, -0.15, 0.3],
+};
+
+export function createGarage({ renderer, lite, calm, prepare }) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(PROFILE.fov, 1, 0.05, 120);
+  const post = { bloom: 0.34, k: 0.04, ca: 0.5, vig: 1, grain: 0.03, fade: 0 };
+  const light = { uRun: { value: 0 }, uCross: { value: 0 }, uLong: { value: 0 }, uSide: { value: 0 }, uStrip: { value: new THREE.Vector2(-4, 0) }, uRim: { value: V3(-5, -4, 0) }, uFill: { value: 0 } };
+
+  const env = new THREE.Scene();
+  lightCard(env, 7, 2.4, [0, 7, 0], 1.6, [0.9, 0.95, 1]);
+  lightCard(env, 0.5, 9, [9, 2, -6], 1.5, [0.8, 0.88, 1]);
+  lightCard(env, 0.5, 9, [-9, 2, 6], 1.5, [1, 0.95, 0.9]);
+  lightCard(env, 26, 26, [0, -5, 0], 0.03, [1, 1, 1], [0, 0, 0.001]);
+  scene.environment = bakeEnv(renderer, env);
+  scene.environmentIntensity = 0;
+
+  const lamp = { uLamp: { value: 0 }, uBrake: { value: 0 }, uSpeed: { value: 0 } };
+  const floor = mirrorFloor({
+    w: 46, d: 90, scale: lite ? 0.35 : 0.6, strength: 0.9, uniforms: { ...light, ...lamp },
+    ground: `
+      uniform float uRun, uCross, uLong, uLamp, uBrake, uSpeed;
+      vec4 ground(vec3 p){
+        vec2 q = p.xz + vec2(0.0, uRun);
+        float grit = mix(vnoise(q*44.0)*0.6 + vnoise(q*130.0)*0.4, 0.5 + 0.25*vnoise(q*vec2(60.0, 0.6)), uSpeed);
+        float pool = smoothstep(0.45, 0.68, fbm(q*vec2(0.5, 0.36) + 9.0))*(1.0 - uSpeed);
+        mirrorK = mix(0.38 + 0.32*grit, 1.0, pool);
+        vec3 c = vec3(0.004, 0.0042, 0.0048)*(0.4 + grit)*(1.0 + 3.0*(uCross + uLong));
+        float dash = smoothstep(0.075, 0.06, abs(abs(p.x) - 2.55))*smoothstep(1.35, 1.3, abs(mod(q.y, ${(PERIOD * 2).toFixed(2)}) - ${PERIOD.toFixed(2)}));
+        c += vec3(0.3)*dash*(0.55 + 0.45*grit)*min(uCross + uLong*0.7, 1.0)*exp(-abs(p.z)*0.07);
+        for (int i = 0; i < 2; i++) {
+          vec2 d = p.xz - vec2(i == 0 ? 0.74 : -0.74, 2.05);
+          if (d.y > 0.0) { float s = d.x/(d.y + 0.35); c += vec3(0.95, 0.97, 1.0)*uLamp*0.32*exp(-s*s*5.0)*exp(-d.y*0.24)*smoothstep(0.0, 3.2, d.y)*(0.35 + 0.9*grit); }
+        }
+        float back = -2.35 - p.z;
+        if (back > 0.0) c += vec3(1.0, 0.03, 0.01)*uBrake*0.14*smoothstep(0.0, 0.9, back)*exp(-back*0.8)*exp(-p.x*p.x*0.6)*(0.3 + grit);
+        return vec4(c, mix(1.4, 0.16, pool));
+      }`,
+  });
+  floor.userData.eye = camera;
+  scene.add(floor);
+
+  const glow = (k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 0.975, k * 0.94) });
+  const tubes = [], REPEAT = 16;
+  const cross = new THREE.InstancedMesh(new THREE.BoxGeometry(5.4, 0.03, 0.11), glow(0), REPEAT);
+  const dashes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.1, 4.2), glow(0), REPEAT);
+  const long = [-1.25, 1.25].map((x) => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 8.4), glow(0)); m.position.set(x, H, 0); scene.add(m); return m; });
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.03, 0.14), glow(0));
+  strip.position.y = H;
+  cross.frustumCulled = dashes.frustumCulled = false;
+  scene.add(cross, dashes, strip);
+  tubes.push(cross, dashes, ...long, strip);
+  const heat = (mesh, k) => { mesh.material.color.setRGB(k, k * 0.975, k * 0.94); mesh.visible = k > 0.004; };
+  const m4 = new THREE.Matrix4(), wrap = (v, n) => ((v % n) + n) % n;
+  function place() {
+    const run = light.uRun.value;
+    for (let i = 0; i < REPEAT; i++) {
+      const z = PERIOD * (i - REPEAT / 2) + PERIOD / 2 - wrap(run, PERIOD);
+      cross.setMatrixAt(i, m4.makeTranslation(0, H, z));
+      const w = PERIOD * 2 * (Math.floor(i / 2) - REPEAT / 4) + PERIOD - wrap(run, PERIOD * 2);
+      dashes.setMatrixAt(i, m4.makeTranslation(i % 2 ? SIDE : -SIDE, 1.75, w));
+    }
+    cross.instanceMatrix.needsUpdate = dashes.instanceMatrix.needsUpdate = true;
+  }
+
+  const beams = [-0.74, 0.74].map((x) => {
+    const g = new THREE.CylinderGeometry(0.09, 1.9, 9, 40, 1, true);
+    g.rotateX(-Math.PI / 2); g.translate(0, 0, 4.5);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: lamp, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      vertexShader: "varying vec3 vN, vV; varying float vL; void main(){ vL = position.z/9.0; vec4 w = modelMatrix*vec4(position, 1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }",
+      fragmentShader: "uniform float uLamp; varying vec3 vN, vV; varying float vL; void main(){ float k = pow(abs(dot(normalize(vN), normalize(vV))), 2.4); gl_FragColor = vec4(vec3(0.9, 0.95, 1.0)*k*uLamp*0.055*pow(max(1.0 - vL, 0.0), 2.6), 1.0); }",
+    }));
+    m.position.set(x, 0.66, 2.0); m.rotation.x = 0.045;
+    scene.add(m);
+    return m;
+  });
+
+  const car = new THREE.Group();
+  const groups = {}, lamps = { front: new Set(), rear: new Set() };
+  let ready = false, barY = 0.92;
+  const patched = new Set();
+  const inject = (sh) => {
+    Object.assign(sh.uniforms, light);
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <fog_vertex>", "#include <fog_vertex>\nvRoom = (modelMatrix*vec4(transformed, 1.0)).xyz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vRoom; uniform float uFill;\n${LIGHTS}`).replace("#include <opaque_fragment>", `${INJECT}\n#include <opaque_fragment>`);
+  };
+  function wire(m) { if (!patched.has(m)) { patched.add(m); m.onBeforeCompile = inject; m.envMapIntensity = 0.8; } return m; }
+  // the wing is welded to the body in the file, so i cut its triangles out by where they are
+  function cutWing(shell) {
+    const g = shell.geometry, index = g.index, p = g.attributes.position, v = V3(), wing = [], rest = [];
+    const high = new Uint8Array(p.count);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(shell.matrix); high[i] = v.y > 0.985 && v.z < -1.86 ? 1 : 0; }
+    for (let i = 0; i < index.count; i += 3) { const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2); (high[a] && high[b] && high[c] ? wing : rest).push(a, b, c); }
+    const part = (list) => { const n = new THREE.BufferGeometry(); Object.entries(g.attributes).forEach(([k, a]) => n.setAttribute(k, a)); n.setIndex(list); n.boundingSphere = g.boundingSphere; n.boundingBox = g.boundingBox; return n; };
+    const cut = new THREE.Mesh(part(wing), shell.material);
+    cut.position.copy(shell.position); cut.quaternion.copy(shell.quaternion); cut.scale.copy(shell.scale);
+    shell.geometry = part(rest);
+    return cut;
+  }
+  function build(source) {
+    const where = new Map();
+    for (const [part, ids] of Object.entries(PARTS)) ids.forEach((id) => where.set(`Object_${id}`, part));
+    const add = (part, mesh) => { if (!groups[part]) { groups[part] = new THREE.Group(); car.add(groups[part]); } groups[part].add(mesh); };
+    const twins = new Map();
+    for (const mesh of source.children) {
+      const part = where.get(mesh.name) || "body", twin = new THREE.Mesh(mesh.geometry, mesh.material);
+      twin.name = mesh.name;
+      twin.position.copy(mesh.position); twin.quaternion.copy(mesh.quaternion); twin.scale.copy(mesh.scale); twin.updateMatrix();
+      const key = `${part === "front" || part === "rear" ? part : ""}${mesh.material.uuid}`;
+      if (!twins.has(key)) twins.set(key, wire(mesh.material.clone()));
+      twin.material = twins.get(key);
+      if (part === "front" || part === "rear") lamps[part].add(twin.material);
+      if (mesh.name === "Object_144") barY = new THREE.Box3().setFromObject(twin).getCenter(V3()).y;
+      if (mesh.name === "Object_96") add("wing", cutWing(twin));
+      add(part, twin);
+    }
+    lamps.front.forEach((m) => { m.emissive?.setRGB(0.92, 0.96, 1); m.emissiveMap = null; m.userData.power = /Glass/.test(m.name) ? 0.35 : 7; });
+    lamps.rear.forEach((m) => { m.emissive?.setRGB(1, 0.006, 0.002); m.emissiveMap = null; });
+    for (let i = 0; i < 4; i++) {
+      const g = groups[`wheel${i}`], c = new THREE.Box3().setFromObject(g).getCenter(V3());
+      const hub = new THREE.Group();
+      [...g.children].forEach((m) => { m.position.sub(c); if (/BLUR/.test(m.material.name)) g.userData.blur = m; hub.add(m); });
+      hub.position.copy(c); g.add(hub); g.userData.hub = hub;
+    }
+  }
+  loadPorsche().then(async (source) => {
+    build(source);
+    await prepare(car, camera, scene);
+    scene.add(car);
+    ready = true;
+  }).catch((error) => console.warn("garage", error));
+
+  let path = null, narrow = false;
+  function plot() {
+    const n = narrow, keys = [];
+    const key = (p, pos, look, fov, extra = {}) => {
+      const P = V3(...pos), L = V3(...look);
+      if (n && !extra.fixed) { P.sub(L).multiplyScalar(extra.far || 1.45).add(L); fov += 8; }
+      keys.push({ p, pos: P, look: L, fov, curve: true, ...extra });
+    };
+    const far = n ? 1.75 : 1;
+    keys.push({ p: 0, pos: V3(PROFILE.pos[0] * far, PROFILE.pos[1], PROFILE.pos[2]), look: V3(...PROFILE.look), fov: PROFILE.fov });
+    key(0.15, [6.7, 0.78, 1.5], [0, 0.66, 0.35], 32);
+    key(0.255, [1.15, 0.6, 6.7], [0.05, 0.62, 0.4], 34);
+    key(0.32, [-0.35, 0.66, 5.9], [0, 0.62, 0.6], 35);
+    key(0.39, [-1.75, 0.82, 3.5], [-0.72, 0.6, 1.75], 33, { far: 1.25 });
+    key(0.47, [-2.75, 0.98, 0.9], [-0.75, 0.72, -0.9], 40, { far: 1.25 });
+    key(0.53, [-3.3, 0.72, -2.3], [-0.6, 0.62, -1.1], 40, { far: 1.3 });
+    key(0.6, [-5.6, 2.1, -4.6], [0, 1.05, 0], 40, { far: 1.6 });
+    key(0.7, [-6.9, 2.3, 1.6], [0, 1.42, 0], 39, { far: 1.7 });
+    key(0.77, [-5.2, 2.2, 5.0], [0, 1.4, 0], 39, { far: 1.7 });
+    key(0.86, [-4.4, 1.55, -4.9], [0, 0.75, -0.5], 36);
+    key(0.93, [-0.6, 1.02, -6.4], [0, 0.8, -1.4], 32);
+    key(1, [0, barY + 0.02, -5.2], [0, barY, -2], 30, { curve: false, fixed: true });
+    path = new Path(keys);
+  }
+
+  let speed = 0, lit = {}, apart = 0, awake = 0;
+  const once = (name, on, sound, options) => { if (on && !lit[name]) cue(sound, options); lit[name] = on; };
+  const at = V3();
+  function update(seg, p, t, dt, pointer) {
+    if (!path) return;
+    const q = Math.max(0, p);
+    aim(camera, path.at(q), pointer, 0.16 * (1 - band(q, 0.9, 0.96)));
+
+    const cruise = hump(q, 0.3, 0.4, 0.5, 0.565);
+    speed += ((calm ? 0 : cruise * 15) - speed) * Math.min(1, dt * 3.2);
+    light.uRun.value = (light.uRun.value + speed * dt) % (PERIOD * 2 * 64);
+    lamp.uSpeed.value = Math.min(1, speed / 9);
+
+    const sweep = band(q, 0, 0.2);
+    // whoever gets here before the car does finds the room dark, and the light comes up with it
+    awake = ready ? Math.min(1, awake + dt / 1.2) : 0;
+    const lead = (p < 0 ? ease(1 + p) : 1) * ease(awake);
+    const scan = mix(-3.7, 4.4, ease(sweep));
+    light.uStrip.value.set(scan, lead * (1 - ease(band(q, 0.2, 0.26))) * 1.05);
+    light.uRim.value.set(-4.6, scan + 0.3, 0.55 * ease(awake) * ease(band(q, 0, 0.05)) * (1 - ease(band(q, 0.2, 0.262))));
+    const on = band(q, 0.262, 0.274), flick = calm || on >= 1 || on <= 0 ? on : Math.sin(t * 70) > 0 ? 1 : 0.15;
+    lamp.uLamp.value = flick * (1 - ease(band(q, 0.55, 0.6)));
+    const count = band(q, 0.3, 0.36);
+    light.uCross.value = ease(count) * (1 - ease(band(q, 0.56, 0.62)));
+    light.uSide.value = ease(band(q, 0.33, 0.39)) * (1 - ease(band(q, 0.54, 0.6))) * 0.9;
+    light.uLong.value = ease(band(q, 0.55, 0.62)) * (1 - ease(band(q, 0.86, 0.915))) * 0.8;
+    light.uFill.value = 1 * hump(q, 0.57, 0.64, 0.76, 0.82);
+    scene.environmentIntensity = 0.1 * lead + 0.55 * light.uCross.value + 0.5 * light.uLong.value;
+    scene.environmentIntensity *= 1 - 0.95 * band(q, 0.9, 0.955);
+    lamp.uBrake.value = Math.max(0.35 * hump(q, 0.33, 0.38, 0.56, 0.6), ease(band(q, 0.8, 0.87)));
+    lamps.front.forEach((m) => { m.emissiveIntensity = lamp.uLamp.value * m.userData.power; });
+    lamps.rear.forEach((m) => { m.emissiveIntensity = lamp.uBrake.value * 1.9; });
+    beams.forEach((b) => { b.visible = lamp.uLamp.value > 0.01; });
+    heat(strip, light.uStrip.value.y * 5); strip.position.z = light.uStrip.value.x;
+    heat(cross, light.uCross.value * 4.5); heat(dashes, light.uSide.value * 4.5); long.forEach((m) => heat(m, light.uLong.value * 3.2));
+    place();
+
+    apart = hump(q, 0.565, 0.665, 0.765, 0.835);
+    const spread = calm ? ease(apart) : apart;
+    car.position.y = 0.5 * ease(band(apart, 0, 0.6));
+    for (const [name, [x, y, z, late]] of Object.entries(APART)) {
+      const g = groups[name];
+      if (!g) continue;
+      const k = ease2(band(spread, late, late + 0.52));
+      g.position.set(x * k, y * k, z * k);
+    }
+    for (let i = 0; i < 4; i++) {
+      const g = groups[`wheel${i}`];
+      if (!g) continue;
+      g.userData.hub.rotation.x = (g.userData.hub.rotation.x + (speed * dt) / 0.35) % (Math.PI * 2);
+      if (g.userData.blur) g.userData.blur.visible = speed > 6;
+    }
+
+    if (Math.abs(p) < 1) {
+      once("lamp", q > 0.265, "light", { i: 1 });
+      once("run", q > 0.33 && q < 0.55, "through");
+      once("apart", q > 0.59 && q < 0.8, "release");
+      once("shut", q > 0.825, "latch");
+      once("brake", q > 0.84, "light", { i: 3 });
+    }
+  }
+  const doorAt = () => at.set(0, barY + car.position.y, -2.2).project(camera).y * 0.5 + 0.5;
+  function resize(w, h, dpr) {
+    narrow = w / h < 0.9;
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    floor.userData.resize(w, h, dpr);
+    plot();
+  }
+  return { scene, camera, post, update, resize, doorAt, get ready() { return ready; } };
+}
