@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=24">
-<link rel="modulepreload" href="/assets/kit.js?v=24">
-<link rel="modulepreload" href="/assets/hall.js?v=24">
-<link rel="modulepreload" href="/assets/cut.js?v=24">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=24">
+<link rel="modulepreload" href="/assets/stage.js?v=25">
+<link rel="modulepreload" href="/assets/kit.js?v=25">
+<link rel="modulepreload" href="/assets/hall.js?v=25">
+<link rel="modulepreload" href="/assets/cut.js?v=25">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=25">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -687,7 +687,7 @@ function applyLevel() {
 
 function setMuted(muted) {
   music.muted = muted;
-  if (!muted) sfx.unlock();
+  if (!muted) sfx.wake();
   try {
     localStorage.setItem("site-muted", muted ? "1" : "0");
   } catch {
@@ -697,7 +697,13 @@ function setMuted(muted) {
   paintSound();
 }
 
+function toggleSound() {
+  setMuted(!music.muted);
+  sfx.play("open", { menu: true });
+}
+
 function paintSound() {
+  sfx.sync();
   const button = $("sound");
   button.setAttribute("aria-pressed", String(!music.muted));
   button.setAttribute("aria-label", music.muted ? "Turn the sound on" : "Turn the sound off");
@@ -706,149 +712,131 @@ function paintSound() {
 }
 
 const sfx = (() => {
-  let ctx = null, out = null, verb = null, noise = null, resuming = null;
-  const last = new Map();
-  const level = () => (music.muted ? 0 : 0.55 * Math.sqrt(Math.max(0, music.volume) / 100));
-  function ensure() {
-    if (ctx) return ctx;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    try { ctx = new AC({ latencyHint: "interactive" }); } catch { return null; }
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = 0.003; comp.release.value = 0.25;
-    out = ctx.createGain();
-    out.gain.value = level();
-    out.connect(comp).connect(ctx.destination);
-    verb = ctx.createConvolver();
-    const len = Math.round(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.4); }
-    verb.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.2;
-    verb.connect(wet).connect(out);
-    return ctx;
-  }
-  function unlock() {
-    const c = ensure();
-    if (c && c.state === "suspended" && !resuming) resuming = c.resume().catch(() => {}).then(() => { resuming = null; });
-  }
-  function sync() { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.06); }
-  document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend().catch(() => {}); else if (level()) ctx.resume().catch(() => {}); });
-  const osc = (type, f) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; return o; };
-  const gain = (v = 0) => { const g = ctx.createGain(); g.gain.value = v; return g; };
-  const filter = (type, f, q = 1) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
-  function hiss(t, dur) {
-    if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-    const s = ctx.createBufferSource(); s.buffer = noise; s.loop = true; s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); return s;
-  }
-  function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); return g; }
-  function send(node, pan = 0, wet = 0) {
-    let tail = node, p = null;
-    if (ctx.createStereoPanner) { p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node.connect(p); tail = p; }
-    tail.connect(out);
-    if (wet) tail.connect(gain(wet)).connect(verb);
-    return p;
-  }
-  const play1 = (o, t, d) => { o.start(t); o.stop(t + d); };
-  const sounds = {
-    drop(t) {
-      const sub = osc("sine", 96); sub.frequency.setValueAtTime(96, t); sub.frequency.exponentialRampToValueAtTime(31, t + 1.1);
-      const gs = env(gain(), t, 0.006, 0.75, 1.5); sub.connect(gs); send(gs, 0, 0.3); play1(sub, t, 1.7);
-      [[0, 340, 1180, 0.2], [0.07, 520, 1720, 0.1], [0.16, 280, 760, 0.07]].forEach(([d, f0, f1, peak], i) => {
-        const o = osc("sine", f0); o.frequency.setValueAtTime(f0, t + d); o.frequency.exponentialRampToValueAtTime(f1, t + d + 0.09);
-        const g = env(gain(), t + d, 0.004, peak, 0.13); o.connect(g); send(g, i * 0.3 - 0.3, 0.9); play1(o, t + d, 0.24);
-      });
-      const n = hiss(t, 2.6), bp = filter("bandpass", 420, 0.8);
-      bp.frequency.setValueAtTime(420, t); bp.frequency.exponentialRampToValueAtTime(3800, t + 0.7); bp.frequency.exponentialRampToValueAtTime(900, t + 2.5);
-      const g = gain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.42); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
-      n.connect(bp).connect(g); send(g, 0, 0.6);
-      [[1568, 0.55], [2352, 0.72], [3136, 0.95]].forEach(([f, d], i) => { const o = osc("sine", f), gg = env(gain(), t + d, 0.01, 0.045 - i * 0.01, 1.7); o.connect(gg); send(gg, i * 0.4 - 0.4, 0.8); play1(o, t + d, 1.9); });
-    },
-    drip(t) {
-      const f = 420 + Math.random() * 180, o = osc("sine", f); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 3, t + 0.08);
-      const g = env(gain(), t, 0.003, 0.12, 0.12); o.connect(g); send(g, Math.random() - 0.5, 1); play1(o, t, 0.2);
-    },
-    light(t, o) {
-      const pan = o.pan || 0;
-      const n = hiss(t, 0.05), bp = filter("bandpass", 1300 + Math.random() * 700, 2.4);
-      const click = env(gain(), t, 0.001, 0.45, 0.045);
-      n.connect(bp).connect(click); send(click, pan, 0.9);
-      const b = osc("sine", 130); b.frequency.exponentialRampToValueAtTime(52, t + 0.12);
-      const gb = env(gain(), t, 0.002, 0.5, 0.14); b.connect(gb); send(gb, pan, 0.7); play1(b, t, 0.2);
-      const h = osc("sine", 100 * (1 + (o.i || 0) * 0.021));
-      const gh = gain(); gh.gain.setValueAtTime(0.0001, t + 0.02); gh.gain.exponentialRampToValueAtTime(0.04, t + 0.14); gh.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
-      h.connect(gh); send(gh, pan, 0.3); play1(h, t, 1.2);
-    },
-    key(t) {
-      const n = hiss(t, 0.03), hp = filter("highpass", 2600 + Math.random() * 900);
-      const g = env(gain(), t, 0.0008, 0.16, 0.022); n.connect(hp).connect(g); send(g, (Math.random() - 0.5) * 0.25, 0.25);
-      const b = osc("sine", 330 + Math.random() * 90), gb = env(gain(), t, 0.001, 0.08, 0.03); b.connect(gb); send(gb, 0, 0.1); play1(b, t, 0.06);
-    },
-    screen(t) {
-      const o = osc("sine", 140); o.frequency.exponentialRampToValueAtTime(48, t + 0.5);
-      const g = env(gain(), t, 0.01, 0.4, 0.55); o.connect(g); send(g, 0, 0.5); play1(o, t, 0.7);
-      [1180, 1770, 2360].forEach((f, i) => { const s = osc("sine", f * (1 + (Math.random() - 0.5) * 0.004)); const gs = env(gain(), t + 0.05 + i * 0.03, 0.08, 0.03, 0.9); s.connect(gs); send(gs, (i - 1) * 0.3, 0.5); play1(s, t, 1.25); });
-    },
-    through(t) {
-      const n = hiss(t, 1.1), bp = filter("bandpass", 380, 0.9);
-      bp.frequency.setValueAtTime(380, t); bp.frequency.exponentialRampToValueAtTime(2600, t + 0.35); bp.frequency.exponentialRampToValueAtTime(700, t + 1.0);
-      const g = gain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.26, t + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
-      n.connect(bp).connect(g); send(g, 0, 0.6);
-      const s = osc("sine", 220); s.frequency.setValueAtTime(220, t + 0.25); s.frequency.exponentialRampToValueAtTime(110, t + 1.6);
-      const gs = env(gain(), t + 0.25, 0.2, 0.08, 1.2); s.connect(gs); send(gs, 0, 0.6); play1(s, t, 1.8);
-    },
-    flap(t) { for (let i = 0; i < 46; i++) { const at = t + 0.02 + i * 0.021 + Math.random() * 0.03, n = hiss(at, 0.03), bp = filter("bandpass", 1500 + Math.random() * 1800, 2.2), g = env(gain(), at, 0.001, 0.05 * (1 - i / 70), 0.016); n.connect(bp).connect(g); send(g, Math.random() * 0.8 - 0.4, 0.12); } },
-    tick(t) { const o = osc("triangle", 1900); const g = env(gain(), t, 0.001, 0.11, 0.03); o.connect(g); send(g, 0, 0.15); play1(o, t, 0.05); },
-    knock(t, f, peak, pan) {
-      const n = hiss(t, 0.05), bp = filter("bandpass", f * 4.2, 3.2), g = env(gain(), t, 0.001, peak * 0.8, 0.04);
-      n.connect(bp).connect(g); send(g, pan, 0.35);
-      const b = osc("sine", f * 1.5), gb = env(gain(), t, 0.001, peak, 0.09);
-      b.frequency.setValueAtTime(f * 1.5, t); b.frequency.exponentialRampToValueAtTime(f, t + 0.07);
-      b.connect(gb); send(gb, pan, 0.25); play1(b, t, 0.12);
-    },
-    fall(t) {
-      for (let i = 0; i < 34; i++) {
-        const k = i / 34;
-        sounds.knock(t + 0.05 + Math.pow(k, 0.75) * 1.9 + Math.random() * 0.06, 190 - 110 * k + Math.random() * 50, 0.05 + 0.16 * Math.sin(Math.PI * Math.min(1, k * 1.25)), Math.random() * 1.6 - 0.8);
-      }
-    },
-    step(t) { sounds.knock(t, 92, 0.12, -0.2); sounds.knock(t + 0.16, 84, 0.08, 0.2); },
-    paper(t) {
-      const n = hiss(t, 0.22), hp = filter("highpass", 2100), lp = filter("lowpass", 7600), g = gain();
-      g.gain.setValueAtTime(0.0001, t);
-      [0.02, 0.06, 0.11, 0.17].forEach((d, i) => g.gain.exponentialRampToValueAtTime(i % 2 ? 0.012 : 0.09 - i * 0.02, t + d));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-      n.connect(hp).connect(lp).connect(g); send(g, 0, 0.12);
-    },
-    release(t) {
-      const n = hiss(t, 0.7), bp = filter("bandpass", 5200, 0.7), g = env(gain(), t, 0.015, 0.13, 0.55);
-      bp.frequency.setValueAtTime(5200, t); bp.frequency.exponentialRampToValueAtTime(1500, t + 0.6);
-      n.connect(bp).connect(g); send(g, 0, 0.45);
-      [0, 0.09, 0.2, 0.33, 0.5].forEach((d, i) => sounds.knock(t + d, 260 + i * 55, 0.11, i * 0.35 - 0.7));
-    },
-    latch(t) {
-      sounds.knock(t, 74, 0.42, 0); sounds.knock(t + 0.045, 210, 0.2, 0.15);
-      const m = osc("triangle", 640), g = env(gain(), t + 0.04, 0.002, 0.05, 0.5); m.connect(g); send(g, 0, 0.5); play1(m, t + 0.04, 0.6);
-    },
-    open(t) { sounds.slide(t, 900, 3200); },
-    close(t) { sounds.slide(t, 3000, 800); },
-    slide(t, f0, f1) {
-      const n = hiss(t, 0.5), bp = filter("bandpass", f0, 3);
-      bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(f1, t + 0.4);
-      const g = env(gain(), t, 0.12, 0.16, 0.32); n.connect(bp).connect(g); send(g, 0, 0.3);
-    },
+  const SOUNDS = {
+    sign: { at: 0.17, long: 6.8, scene: true, tone: true, rest: 9 },
+    arrive: { at: 0.17, long: 5.6, scene: true, tone: true, rest: 9 },
+    strike: { at: 5.89, long: 4, scene: true, rest: 6 },
+    shut: { at: 10.01, long: 1.6, rest: 4 },
+    bow: { at: 11.73, long: 5.7, tone: true },
+    lamp: { at: 17.55, long: 2.4, scene: true, rest: 4 },
+    through: { at: 20.07, long: 3.4, scene: true, rest: 6 },
+    leave: { at: 23.59, long: 2.8, scene: true, rest: 6 },
+    open: { at: 26.51, long: 1.6, tone: true, rest: 0.2 },
+    close: { at: 28.23, long: 1.4, tone: true, rest: 0.2 },
+    drip: { at: [29.75, 31.57, 33.17], long: 1.48, vary: 0.06, tire: 0.72, rest: 0.12 },
+    slap: { at: 34.86, long: 1.8, vary: 0.05, rest: 0.8 },
+    needle: { at: 36.78, long: 2.4, rest: 1 },
+    board: { at: 39.3, long: 1.6, rest: 1.2 },
+    tile: { at: [41.02, 42.14, 43.26, 44.38, 45.5], long: 1, vary: 0.12, loose: 0.45, rest: 0.03 },
+    key: { at: [46.62, 47.04, 47.46, 47.88], long: 0.3, vary: 0.04, loose: 0.3, rest: 0.03 },
+    enter: { at: 48.3, long: 0.5, rest: 0.2 },
+    lift: { at: 48.92, long: 0.55, vary: 0.05, rest: 0.15 },
+    lay: { at: 49.59, long: 0.55, vary: 0.05, rest: 0.15 },
+    fold: { at: 50.26, long: 0.75, vary: 0.05, rest: 0.15 },
   };
-  function play(name, opts = {}) {
-    if (!sounds[name] || !level() || document.hidden || (html.classList.contains("menu-open") && !opts.menu)) return;
-    const c = ensure();
-    if (!c) return;
-    if (c.state !== "running") { if (resuming) resuming.then(() => c.state === "running" && play(name, opts)); return; }
-    const now = c.currentTime;
-    const gap = { key: 0.03, tick: 0.05, light: 0.05 }[name] || 0.2;
-    if (now - (last.has(name) ? last.get(name) : -9) < gap) return;
-    last.set(name, now);
-    try { sounds[name](now + (opts.delay || 0), opts); } catch {}
+  const MARK = 0.05, files = { sign: null, rest: null }, asked = {}, live = new Set(), last = new Map();
+  let ctx = null, out = null, waking = null, scene = null, string = null, dust = 0;
+  const song = () => music.playing || Boolean(manual.audio && !clip.paused);
+  const level = () => (music.muted ? 0 : Math.min(1.25, Math.sqrt(music.volume / 40)) * (song() ? 0.5 : 1));
+  const running = () => ctx?.state === "running";
+
+  // cada navegador le agrega otro silencio al principio del mp3, por eso el archivo trae una marca y de ahi mido
+  function load(name) {
+    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=25`)
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
+      .then((bytes) => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000).decodeAudioData(bytes))
+      .then((buffer) => {
+        const head = buffer.getChannelData(0).subarray(0, Math.round(buffer.sampleRate * 0.16));
+        const peak = head.reduce((best, v, i) => (Math.abs(v) > Math.abs(head[best]) ? i : best), 0);
+        files[name] = { buffer, shift: peak / buffer.sampleRate - MARK };
+      })
+      .catch(() => { asked[name] = null; }));
   }
-  return { play, unlock, sync };
+  function wake() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC({ latencyHint: "interactive" });
+      out = ctx.createGain();
+      out.gain.value = level();
+      out.connect(ctx.destination);
+    }
+    load("sign");
+    if (!asked.rest) setTimeout(load, 4000, "rest");
+    if (!running() && !waking) waking = ctx.resume().catch(() => {}).then(() => { waking = null; });
+  }
+  function sync() { if (out) out.gain.setTargetAtTime(level(), ctx.currentTime, 0.08); }
+  function hush(voice, slow = 0.2) {
+    if (!voice || voice.done) return;
+    voice.gain.gain.cancelScheduledValues(ctx.currentTime);
+    voice.gain.gain.setTargetAtTime(0, ctx.currentTime, slow);
+    voice.source.stop(ctx.currentTime + slow * 6);
+  }
+  function pick(sound) {
+    if (!Array.isArray(sound.at)) return sound.at;
+    const many = sound.at.length;
+    sound.turn = ((sound.turn ?? -1) + 1 + Math.floor(Math.random() * (many - 1))) % many;
+    return sound.at[sound.turn];
+  }
+  function begin(name, { due, pan = 0, gain = 1, rate = 1 } = {}, late = 0) {
+    const sound = SOUNDS[name], at = pick(sound), file = files[name === "sign" ? "sign" : "rest"];
+    const source = ctx.createBufferSource(), voice = { source, gain: ctx.createGain(), done: false };
+    const start = ctx.currentTime + (due ? Math.max(0, (due - performance.now()) / 1000 - (ctx.outputLatency || 0)) : 0);
+    source.buffer = file.buffer;
+    source.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * (sound.vary || 0));
+    voice.gain.gain.value = gain * (1 - Math.random() * (sound.loose || 0));
+    if (late) { voice.gain.gain.setValueAtTime(0, start); voice.gain.gain.linearRampToValueAtTime(gain, start + 0.2); }
+    let tail = source.connect(voice.gain);
+    if (pan && ctx.createStereoPanner) { const side = ctx.createStereoPanner(); side.pan.value = Math.max(-1, Math.min(1, pan)); tail = tail.connect(side); }
+    tail.connect(out);
+    source.onended = () => { voice.done = true; live.delete(voice); };
+    source.start(start, at + file.shift + late, sound.long - late);
+    live.add(voice);
+    if (sound.scene) { hush(scene); scene = voice; }
+  }
+  function play(name, options = {}) {
+    const sound = SOUNDS[name], now = performance.now(), before = last.get(name) ?? -1e6;
+    if (!level() || document.hidden || !ctx || (sound.tone && song()) || (html.classList.contains("menu-open") && !options.menu) || now - before < sound.rest * 1000) return;
+    if (!running() && !waking) return;
+    last.set(name, now);
+    if (sound.tire) { sound.fresh = Math.min(1, (sound.fresh ?? 1) * sound.tire + (now - before) / 6000); options = { ...options, gain: Math.max(0.3, sound.fresh) }; }
+    const due = options.due || now, file = name === "sign" ? "sign" : "rest";
+    if (running() && files[file]) return begin(name, options);
+    Promise.all([waking, load(file)]).then(() => {
+      const late = Math.max(0, (performance.now() - due) / 1000);
+      if (running() && files[file] && level() && late < sound.long * 0.3) begin(name, options, late);
+    });
+  }
+  function hold(name, amount) {
+    if (!string && (amount < 0.02 || !running() || !files.rest)) return;
+    if (!string) {
+      const source = ctx.createBufferSource(), gain = ctx.createGain(), from = SOUNDS[name].at + files.rest.shift + 0.2;
+      Object.assign(source, { buffer: files.rest.buffer, loop: true, loopStart: from, loopEnd: from + 5.2 });
+      gain.gain.value = 0;
+      source.connect(gain).connect(out);
+      source.start(0, from);
+      string = { source, gain, at: 0, idle: 0 };
+    }
+    const now = ctx.currentTime;
+    if (now - string.at < 0.06) return;
+    string.at = now;
+    const { gain } = string.gain;
+    gain.cancelScheduledValues(now);
+    gain.setTargetAtTime(SOUNDS[name].tone && song() ? 0 : amount, now, 0.16);
+    gain.setTargetAtTime(0, now + 0.14, 0.4);
+    clearTimeout(string.idle);
+    string.idle = setTimeout(() => { string.source.stop(); string = null; }, 4000);
+  }
+  function scatter(amount) {
+    for (dust = Math.min(3, dust + amount); dust >= 1; dust--) play("tile", { pan: Math.random() * 1.6 - 0.8, gain: 0.5 + Math.min(0.5, amount) });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (!document.hidden) return void (level() && ctx.resume().catch(() => {}));
+    live.forEach((voice) => voice.source.stop());
+    ctx.suspend().catch(() => {});
+  });
+  return { play, hold, scatter, load, wake, sync };
 })();
 window.takeSound = sfx;
 
@@ -1143,7 +1131,7 @@ function startMusic() {
   $("sound").hidden = false;
   const onGesture = () => {
     unlockClip();
-    if (!music.muted) sfx.unlock();
+    if (!music.muted) sfx.wake();
     retryBlocked();
   };
   ["touchend", "click", "keydown"].forEach((type) => document.addEventListener(type, onGesture, { passive: true }));
@@ -1217,6 +1205,7 @@ async function toggleSong(song) {
     return;
   }
 
+  sfx.play("needle");
   const token = ++manual.token;
   manual.pending = song.id;
   paintTrack();
@@ -1810,7 +1799,6 @@ function setupMenu() {
   const list = $("menuMain");
   const show = (link) => {
     const name = link && !link.hasAttribute("aria-current") ? link.dataset.room : null;
-    if (link) sfx.play("tick", { menu: true });
     clearTimeout(menu.wait);
     menu.wait = setTimeout(() => stageCall("peek", name, placeOf(name)), link ? 90 : 260);
   };
@@ -1828,7 +1816,7 @@ function setupMenu() {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && html.classList.contains("menu-open")) closeMenu();
-    if ((event.key === "m" || event.key === "M") && music.entered && !event.metaKey && !event.ctrlKey && !event.altKey && !/^(input|textarea|select)$/i.test((document.activeElement && document.activeElement.tagName) || "")) setMuted(!music.muted);
+    if ((event.key === "m" || event.key === "M") && music.entered && !event.metaKey && !event.ctrlKey && !event.altKey && !/^(input|textarea|select)$/i.test((document.activeElement && document.activeElement.tagName) || "")) toggleSound();
   });
 }
 
@@ -1846,7 +1834,7 @@ function renderStatic() {
   };
   $("trackTitle").addEventListener("click", play);
   $("trackTitle").addEventListener("keydown", (event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), play()));
-  $("sound").addEventListener("click", () => setMuted(!music.muted));
+  $("sound").addEventListener("click", toggleSound);
 }
 function setupClock() {
   let format;
@@ -1880,7 +1868,7 @@ function setupLetter() {
     if (sheet.classList.contains("closing")) return;
     sheet.classList.add("closing");
     layer.style.background = "transparent";
-    sfx.play("paper");
+    sfx.play("fold", { rate: 1.12 });
     setTimeout(() => {
       layer.hidden = true;
       layer.style.background = "";
@@ -1894,8 +1882,8 @@ function setupLetter() {
     sheet.innerHTML = [0, 1, 2].map(third).join("") + (data.gif ? `<figure class="photo"><img src="${esc(data.gif)}" alt="">${clip}</figure>` : "");
     sheet.querySelector("img")?.addEventListener("error", (event) => event.target.closest("figure").remove());
     layer.hidden = false;
-    sfx.play("paper");
-    if (!calm) [500, 950].forEach((ms) => setTimeout(() => !layer.hidden && sfx.play("paper"), ms + 120));
+    sfx.play("lift");
+    if (!calm) [470, 920].forEach((ms, i) => setTimeout(() => !layer.hidden && sfx.play("fold", { rate: 1 - i * 0.08 }), ms));
     $("letterClose").focus({ preventScroll: true });
   });
   $("letterClose").addEventListener("click", close);
@@ -1914,7 +1902,7 @@ function runIgnition(onEnter) {
   }
   const go = (sound) => {
     if (gate.classList.contains("leaving")) return;
-    if (sound) sfx.unlock();
+    if (sound !== null) setMuted(!sound);
     try {
       localStorage.setItem("intro-at", String(Date.now()));
     } catch {
@@ -1923,7 +1911,7 @@ function runIgnition(onEnter) {
     gate.classList.add("leaving");
     html.classList.add("entered");
     stageCall("ignite");
-    onEnter(sound);
+    onEnter();
     setTimeout(() => gate.remove(), 700);
     setTimeout(() => html.classList.add("settled"), 3000);
   };
@@ -1941,6 +1929,7 @@ function runIgnition(onEnter) {
     gate.classList.add("asking");
     $("igniteOn").focus({ preventScroll: true });
   }, calm ? 0 : 1500);
+  sfx.load("sign");
   $("igniteOn").addEventListener("click", () => go(true));
   $("igniteOff").addEventListener("click", () => go(false));
 }
@@ -1964,12 +1953,9 @@ function init() {
   poll(loadActivity, 60000);
   poll(loadPlays, 90000);
   $("trackArt").addEventListener("error", () => $("trackArt").removeAttribute("src"));
-  runIgnition((sound) => {
-    if (sound !== null) setMuted(!sound);
-    startMusic();
-  });
+  runIgnition(startMusic);
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=24"></script>
+<script type="module" src="/assets/stage.js?v=25"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { Path, V3, aim, band, bakeEnv, cue, ease, ease2, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=24";
-import { loadPorsche, PROFILE } from "./porsche.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { Path, V3, aim, band, bakeEnv, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=25";
+import { loadPorsche, PROFILE } from "./porsche.js?v=25";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
 const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];
@@ -301,8 +301,8 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     path = new Path(keys);
   }
 
-  let speed = 0, lit = {}, apart = 0, awake = 0;
-  const once = (name, on, sound, options) => { if (on && !lit[name]) cue(sound, options); lit[name] = on; };
+  let speed = 0, apart = 0, awake = 0;
+  const step = crossing();
   const at = V3();
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
@@ -353,7 +353,9 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     heat(cross, light.uCross.value * 4.5); heat(dashes, light.uSide.value * 4.5); long.forEach((m) => heat(m, light.uLong.value * 3.2));
     if (cross.visible || dashes.visible) place();
 
+    const before = apart;
     apart = hump(q, 0.565, 0.665, 0.765, 0.835);
+    hold("bow", Math.min(1, Math.abs(apart - before) / Math.max(dt, 0.008) * 0.9));
     const spread = calm ? ease(apart) : apart;
     car.position.y = 0.5 * ease(band(apart, 0, 0.6)); car.position.z = go;
     car.rotation.x = -0.014 * hump(q, 0.9, 0.915, 0.94, 0.96);
@@ -370,14 +372,10 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       g.userData.blur.forEach((m) => { m.visible = speed > 6 || go > 4; });
     }
 
-    if (Math.abs(p) < 1) {
-      once("lamp", q > 0.265, "light", { i: 1 });
-      once("run", q > 0.33 && q < 0.55, "through");
-      once("apart", q > 0.59 && q < 0.8, "release");
-      once("shut", q > 0.825, "latch");
-      once("brake", q > 0.84, "light", { i: 3 });
-      once("leave", q > 0.905, "through");
-    }
+    step.move(p + 1);
+    if (step.up(1.263)) cue("lamp");
+    if (step.up(1.826)) cue("shut");
+    if (step.up(1.905)) cue("leave");
   }
   function doorAt() {
     camera.updateMatrixWorld();

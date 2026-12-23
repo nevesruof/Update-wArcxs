@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text, view } from "./kit.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, sharedModel, tall, text, view } from "./kit.js?v=25";
 
 const LEFT = {
   wide: { hub: [-0.52, -0.36, 0.32], cup: [-0.86, -0.17, 0.7], sketch: [0.125, 0.335, -0.13], pencil: [0.185, 0.35, 1.2], driver: [0.42, 0.355, 0.42], screws: [0.3, 0.315, 0.4], keys: [-0.53, 0.33, 0.5], usb: [0.47, -0.2, 0.9], strip: [0.63, 0.06, -0.24], cases: [0.93, -0.36, -0.3], play: [0.74, -0.1, -0.35] },
@@ -87,7 +87,7 @@ function createBoard({ calm }) {
       c.goal = goal; c.left = calm ? 1 : 3 + Math.floor(Math.random() * 4); c.wait = calm ? 0 : (i % COLS) * 0.028 + Math.floor(i / COLS) * 0.12 + Math.random() * 0.06;
     });
   }
-  function turn() { if (!pages.length) return; page = (page + 1) % pages.length; since = 0; show(pages[page]); cue("flap"); }
+  function turn(heard) { if (!pages.length) return; page = (page + 1) % pages.length; since = 0; show(pages[page]); if (heard) cue("board"); }
   return {
     group, turn, hit: [box, flaps], size: { w: W + 0.05, h: H + 0.05 },
     set(next) { const same = JSON.stringify(next) === JSON.stringify(pages); pages = next; if (!same && page >= 0) { page = Math.min(page, pages.length - 1); show(pages[page] || []); } },
@@ -95,7 +95,7 @@ function createBoard({ calm }) {
       glow.value = 0.55 * lamp; lit.material.color.setRGB(6 * lamp, 5.2 * lamp, 4.1 * lamp);
       if (!seen) return;
       since += dt;
-      if (page < 0 ? lamp > 0.4 : since > 9 && pages.length > 1) turn();
+      if (page < 0 ? lamp > 0.4 : since > 9 && pages.length > 1) turn(page < 0);
       let moved = false;
       cells.forEach((c, i) => {
         if (!c.left) return;
@@ -283,8 +283,8 @@ export function createThings({ scene, calm, lamp, prepare, camera, wallZ }) {
     find,
     click(x, y) {
       const hit = find(x, y);
-      if (hit === "board") board.turn();
-      if (hit === "hub") { faceAt++; flash = 1; face.userData.redraw(); cue("tick"); }
+      if (hit === "board") board.turn(true);
+      if (hit === "hub") { faceAt++; flash = 1; face.userData.redraw(); cue("key"); }
       return Boolean(hit);
     },
     update(t, dt, light, seen) {

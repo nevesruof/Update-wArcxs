@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { cutPath } from "./cut.js?v=24";
-import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { cutPath } from "./cut.js?v=25";
+import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=25";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
@@ -202,6 +202,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   }
   function ignite(quick) {
     Object.assign(intro, { on: !calm, start: performance.now() - (quick ? 240 : 0), hit: false, out: [] });
+    if (intro.on) cue("sign", { due: intro.start + HIT * 1000 });
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), water = new THREE.Plane(V3(0, 1, 0), -FLOOR_Y), spot = V3();
   function touch(x, y) {
@@ -211,7 +212,7 @@ export function createHall({ renderer, lite, calm, blank }) {
       const d = ray.ray.direction, o = ray.ray.origin, a = d.x * d.x + d.z * d.z, b = o.x * d.x + o.z * d.z;
       spot.copy(o).addScaledVector(d, (-b + Math.sqrt(b * b - a * (o.x * o.x + o.z * o.z - R * R))) / a).multiplyScalar(0.98);
     }
-    splash(spot.x, spot.z, 0.4); cue("drip");
+    splash(spot.x, spot.z, 0.4); cue("drip", { pan: (x / frame.w - 0.5) * 1.2 });
   }
 
   const drag = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -253,7 +254,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     mark.scale.setScalar(s);
     mark.position.set(mix(mix(0, a.x, home), 0, again), mix(mix(dropped, a.y + breath(1), home), top, again) - fall * fall * 0.5 - easeOut(under) * 2.4 * s, mix(mix(GATE.z, a.z, home), GATE.z, again));
     mark.rotation.set(mix(lean, pointer.y * 0.12 + drag.y, home), mix(-sink * 0.5, a.yaw + pointer.x * 0.2 + drag.x + again * 6.283, home), mix(-lean * 0.6, 0, home));
-    if (!waiting && intro.on && since >= HIT && !intro.hit) { intro.hit = true; splash(0, GATE.z, 1, true); cue("drop"); }
+    if (!waiting && intro.on && since >= HIT && !intro.hit) { intro.hit = true; splash(0, GATE.z, 1, true); }
 
     const view = (narrow ? tallView : wide).at(p), after = since - HIT, spring = intro.on && after > 0 ? Math.exp(-after * 2.3) : 0, walk = waiting ? 0 : ease2(band(since, 0.5, 3.6));
     const v = { pos: V3().lerpVectors(GATE.cam, view.pos, walk), look: V3().lerpVectors(low.set(0, GATE.cam.y, -6), view.look, walk), fov: mix(narrow ? 58 : 41, view.fov, walk) };

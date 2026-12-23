@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { V3, aim, band, clamp, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=24";
-import { FLOOR_Y } from "./hall.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { V3, aim, band, clamp, crossing, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=25";
+import { FLOOR_Y } from "./hall.js?v=25";
 
 // index.html repite esta cuenta para el alto de la seccion, si cambio uno cambio el otro
 const COMING = 0.6, LEAVING = 0.5, FALL = 0.7;
@@ -92,7 +92,7 @@ export function createMusic({ hall, blank, calm }) {
     return 0;
   }
 
-  const whole = () => COMING + Math.max(1, list.length) + LEAVING, tint = new THREE.Color(), eye = V3(), heard = { at: -1 };
+  const whole = () => COMING + Math.max(1, list.length) + LEAVING, tint = new THREE.Color(), eye = V3(), fall = crossing();
   function update(seg, p, t, dt, pointer) {
     hall.updateKv(1, t, dt, pointer, true);
     const n = Math.max(1, list.length), x = Math.max(0, p) * whole() - COMING, now = clamp(Math.floor(x), 0, n - 1), f = clamp(x - now), swap = settle();
@@ -118,8 +118,8 @@ export function createMusic({ hall, blank, calm }) {
     tile.uTint.value.set(tint.r, tint.g, tint.b, 1);
     const hit = band(falling, 0.93, 1), run = falling > 0.93 ? hit * 0.8 : f < 0.35 && now > 0 ? 0.8 + f * 9 : -99;
     if (!calm) sea.uWaves.value[0].set(narrow ? 0 : 1.42, Z + SIDE * 0.5, run, run > 0 ? 0.3 * Math.exp(-Math.max(run, 0) * 0.5) : 0);
-    if (Math.abs(heard.at - x) < 0.3 && now === Math.floor(heard.at) && falling > 0.9 && heard.f <= 0.9) cue("release");
-    heard.at = x; heard.f = falling;
+    fall.move(x);
+    if (fall.up(now + FALL + (1 - FALL) * 0.93)) cue("slap", { pan: narrow ? 0 : 0.3 });
 
     const mid = sleeves[0].group.position.x, tan = (fov) => Math.tan(THREE.MathUtils.degToRad(fov / 2)), fov = narrow ? 50 : 36, cam = camera.aspect;
     const full = narrow ? (SIDE * 1.0) / (2 * tan(fov) * cam) : (SIDE * 1.23) / (2 * tan(fov)), near_ = Math.min(SIDE / (2 * tan(fov) * cam), SIDE / (2 * tan(fov))) * 0.8, last = Math.min(SIDE / (2 * tan(38) * cam), SIDE / (2 * tan(38))) * 0.98;

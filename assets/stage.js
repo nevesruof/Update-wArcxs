@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=24";
-import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, view } from "./kit.js?v=24";
-import { createHall } from "./hall.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=25";
+import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, view } from "./kit.js?v=25";
+import { createHall } from "./hall.js?v=25";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -269,12 +269,12 @@ const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const loadFonts = (...fonts) => Promise.all(fonts.map((font) => document.fonts.load(font))).catch(() => {});
 const makers = {
-  skell: () => import("./skell.js?v=24").then((m) => m.createSkell(shared)),
-  music: () => import("./music.js?v=24").then((m) => m.createMusic(shared)),
-  games: () => import("./games.js?v=24").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=24").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=24").then((m) => m.createGarage(shared)),
-  desk: () => Promise.all([import("./desk.js?v=24"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=25").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=25").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=25").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=25").then((m) => m.createObjects(shared)),
+  garage: () => import("./garage.js?v=25").then((m) => m.createGarage(shared)),
+  desk: () => Promise.all([import("./desk.js?v=25"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
 };
 const roomOf = (name) => ({ kv: "hall", listening: "music", links: "desk" })[name] || name;
 const jobs = new Map();
@@ -508,8 +508,8 @@ async function boot() {
   (window.stageQueue || []).forEach(([m, ...args]) => api[m](...args));
   started = true;
   html.classList.add("stage-on");
-  if (window.takeSeason) import("./winter.js?v=24").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=24");
+  if (window.takeSeason) import("./winter.js?v=25").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=25");
   fetchPorsche();
   await quiet();
   await room("skell");

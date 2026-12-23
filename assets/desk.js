@@ -1,8 +1,8 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, NOISE, rbox, tall, view as frame } from "./kit.js?v=24";
-import { createThings } from "./things.js?v=24";
-import { AT, createLock } from "./lock.js?v=24";
-import { CMD, createLinks, K as INNER } from "./portal.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, NOISE, rbox, tall, view as frame } from "./kit.js?v=25";
+import { createThings } from "./things.js?v=25";
+import { AT, createLock } from "./lock.js?v=25";
+import { CMD, createLinks, K as INNER } from "./portal.js?v=25";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
@@ -469,7 +469,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     if (!p || !ray.ray.intersectPlane(flat, hit)) return false;
     hand = { p, x: p.at.x - hit.x, z: p.at.z - hit.z };
     p.order = ++pile; p.held = 1;
-    cue("paper");
+    cue("lift");
     return true;
   }
   function drag(x, y) {
@@ -480,7 +480,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     hand.p.at.x = clamp(hit.x + hand.x, -1.2, 1.2); hand.p.at.z = clamp(hit.z + hand.z, 0, 1.1);
     hand.p.dx = hand.p.at.x - bx; hand.p.dz = hand.p.at.z - bz;
   }
-  function drop() { if (hand) { hand.p.held = 0; hand = null; restless = true; cue("paper"); } }
+  function drop() { if (hand) { hand.p.held = 0; hand = null; restless = true; cue("lay"); } }
   function click(x, y) {
     if (phase.inside) return;
     if (phase.seg === "links" && phase.p > AT.lift[0]) return;
@@ -524,8 +524,8 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   }
   function dive(q, t, dt, pointer) {
     const forward = lastQ >= 0 && q > lastQ && q - lastQ < 0.08;
-    if (forward && lastQ < AT.cross && q >= AT.cross) cue("through");
-    if (forward && lastQ < AT.fly[0] && q >= AT.fly[0]) cue("open");
+    if (forward && lastQ < AT.cross - 0.012 && q >= AT.cross - 0.012) cue("through");
+    if (forward && lastQ < AT.fly[0] + 0.03 && q >= AT.fly[0] + 0.03) cue("arrive");
     lastQ = q;
     lock.update(q, t, dt, calm);
     sinkKeys(dt);
@@ -586,9 +586,8 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   }
   if (nav) {
     const index = (e) => { const a = e.target.closest("a"); return a ? [...nav.querySelectorAll("a")].indexOf(a) : -1; };
-    let row = -1;
-    nav.addEventListener("pointerover", (e) => { const i = index(e); if (i >= 0 && i !== row) cue("tick"); row = i; inner.setHover(i); });
-    nav.addEventListener("pointerleave", () => { row = -1; inner.setHover(-1); });
+    nav.addEventListener("pointerover", (e) => inner.setHover(index(e)));
+    nav.addEventListener("pointerleave", () => inner.setHover(-1));
     nav.addEventListener("focusin", (e) => inner.setHover(index(e)));
     nav.addEventListener("focusout", () => inner.setHover(-1));
   }

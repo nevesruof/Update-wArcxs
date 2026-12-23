@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { Path, V3, aim, band, bakeEnv, clamp, cue, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=24";
-import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { Path, V3, aim, band, bakeEnv, clamp, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=25";
+import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=25";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 11, SUN = 7.6, SKY = 0.85;
 
@@ -133,7 +133,7 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     return g;
   }
 
-  let narrow = false, path = null, moved = true, focus = -1, passed = -1;
+  let narrow = false, path = null, moved = true, focus = -1;
   spots.forEach((spot, i) => {
     const x = i * STEP, top = spot.block ? spot.block[1] : 0;
     spot.top = V3(x, top, spot.z);
@@ -206,7 +206,6 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     const q = Math.max(0, p), at = clamp(Math.floor(q / SPAN), 0, 4), own = clamp((q - at * SPAN) / SPAN);
     ready(at); if (own > 0.2 && at < 4) ready(at + 1);
     if (focus !== at) { focus = at; turn.x = turn.v = 0; moved = true; }
-    if (at !== passed) { if (passed >= 0 && Math.abs(at - passed) === 1) cue("step"); passed = at; }
     turn.x += turn.v; turn.v *= 0.93;
     if (Math.abs(turn.v) < 1e-4) turn.v = 0;
     const settle = at === 4 ? 1 - ease(band(own, 0.45, 0.8)) : 1;

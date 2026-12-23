@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { Path, V3, aim, band, canvasTexture, clamp, cue, ease, ease2, mix, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=24";
-import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=24";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { Path, V3, aim, band, canvasTexture, clamp, crossing, cue, ease, ease2, mix, scatter, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=25";
+import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=25";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=25";
 
 const WORLDS = [{ ink: [0.95, 0.93, 1.0], word: 0.62 }, { ink: [1.0, 0.93, 0.78], word: 0.66 }];
 const ACT = [[-1, -0.24], [0.34, 0.52], [0.79, 0.925]], HIT = ACT[2][0] + 0.004;
@@ -118,9 +118,9 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     if (!captures[i] || window.takeScroll?.name !== "skell") return;
     const u = photo.material.uniforms, t = captures[i].texture;
     u.tMap.value = t || blank; u.uTexAspect.value.setScalar(shape(t));
-    if (focus.to !== 1) Object.assign(focus, { from: focus.b, to: 1, at: performance.now() });
+    if (focus.to !== 1) { Object.assign(focus, { from: focus.b, to: 1, at: performance.now() }); cue("open"); }
     focus.i = i; focus.y = window.takeScroll.y;
-    cue("open"); paint();
+    paint();
   }
   function close() {
     if (!focus.to) return;
@@ -143,8 +143,7 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     else hall.touch(x, y);
   }
 
-  const wallEye = V3(0, 1.2, -4), heard = {};
-  const once = (name, on, sound) => { if (on && !heard[name]) cue(sound); heard[name] = on; };
+  const wallEye = V3(0, 1.2, -4), step_ = crossing(), wave = crossing();
   function update(seg, p, t, dt, pointer) {
     const lead = Math.min(0, p), q = Math.max(0, p);
     hall.updateKv(0.5 + (lead + 1) * 0.5, t, dt, pointer, true);
@@ -184,9 +183,10 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
       b.uFront.value = ring; b.uBox.value.z = size;
       b.uSun.value.set(mix(-9.5, SUN.x, ease(band(q, 0.84, 0.965))), SUN.y, SUN.z);
     }
-    if (Math.abs(p) < 1) {
-      once("in", p > -0.26 && p < 0.3, "drop"); once("glass", q > 0.4 && q < 0.75, "through"); once("last", q > HIT, "latch"); once("wall", q > HIT + 0.012, "fall");
-    }
+    step_.move(p + 1);
+    if (step_.up(1 + HIT)) cue("strike");
+    const turned = wave.move(turns[0] + turns[1] + last);
+    if (turned < 0.2) scatter(turned * 26);
 
     focus.b = mix(focus.from, focus.to, ease2(clamp((performance.now() - focus.at) / (calm ? 1 : 700))));
     photo.visible = focus.b > 0.002;
