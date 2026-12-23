@@ -1,5 +1,4 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -8,6 +7,7 @@ export const ease2 = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 
 export const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 export const band = (p, a, b) => clamp((p - a) / (b - a));
 export const hump = (p, a, b, c, d) => band(p, a, b) * (1 - band(p, c, d));
+export const decay = (k, dt) => Math.pow(k, dt * 60);
 export const minute = () => Math.floor(Date.now() / 60000);
 export const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -46,12 +46,12 @@ export async function spend(budget, ms = Infinity) {
 let gpu = null;
 export const useRenderer = (renderer) => { gpu = renderer; };
 // el telefono da poca memoria para canvas: dibujo, lo mando a la grafica y lo vacio
-export function canvasTexture(w, h, draw, space = THREE.SRGBColorSpace) {
+export function canvasTexture(w, h, draw, space = THREE.SRGBColorSpace, format = THREE.RGBAFormat) {
   const c = document.createElement("canvas"), t = new THREE.CanvasTexture(c);
   let args = [], queued = false;
   c.width = c.height = 0;
   t.version = 0;
-  t.colorSpace = space; t.userData = { w, h };
+  t.colorSpace = space; t.format = format; t.userData = { w, h };
   t.anisotropy = 8;
   t.userData.redraw = async (...next) => {
     args = next;
@@ -83,7 +83,7 @@ export function wordTexture(lines, font, px, { pad = 0.06, max = 4096, color = "
     g.font = font(px);
     g.fillStyle = color;
     lines.forEach((l, i) => g.fillText(l, left + px * pad, up + px * pad + i * step));
-  }, THREE.NoColorSpace);
+  }, THREE.NoColorSpace, THREE.RedFormat);
   return { texture, aspect: w / h, width: Math.ceil(w * k) };
 }
 
@@ -123,7 +123,7 @@ const decoder = (() => {
   const tasks = new Map();
   const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
   function open() {
-    worker = new Worker(new URL("./mesh-worker.js?v=27", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=28", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const { resolve, args } = tasks.get(id);
       tasks.delete(id);
@@ -164,7 +164,7 @@ function freeImages(scene) {
   for (const [source, users] of owners) if (users.size === 1) [...users][0].onUpdate = () => source.data?.close?.();
 }
 export async function loadModel(url, early) {
-  const loader = new GLTFLoader();
+  const loader = new THREE.GLTFLoader();
   loader.setMeshoptDecoder(decoder);
   const { scene } = await loader.parseAsync((await early) || (await loadBytes(url)), "");
   freeImages(scene);
@@ -184,6 +184,46 @@ function halve(scene) {
     back.parent = parent;
   }
   backs.forEach((_, m) => { m.side = THREE.FrontSide; });
+}
+// junto las piezas quietas que comparten material y giro, se ven igual y son menos llamadas por cuadro
+export async function weld(group) {
+  const kinds = new Map(), wide = ({ data, itemSize }) => data?.stride || itemSize;
+  for (const mesh of group.children) {
+    const { x, y, z } = mesh.scale;
+    if (!mesh.isMesh || mesh.material.transparent || x !== y || y !== z) continue;
+    const form = Object.entries(mesh.geometry.attributes).map(([name, a]) => [name, a.array.constructor.name, a.itemSize, a.normalized]).sort();
+    const key = JSON.stringify([mesh.material.uuid, mesh.quaternion.toArray(), form]);
+    kinds.set(key, [...(kinds.get(key) || []), mesh]);
+  }
+  for (const list of kinds.values()) {
+    if (list.length < 2) continue;
+    const [first] = list, total = list.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0);
+    const back = first.quaternion.clone().invert(), at = V3(), v = V3();
+    const whole = new THREE.BufferGeometry(), spots = new Float32Array(total * 3), index = new Uint32Array(list.reduce((sum, { geometry }) => sum + geometry.index.count, 0));
+    let base = 0, n = 0;
+    for (const { geometry, position, scale: size } of list) {
+      const p = geometry.attributes.position;
+      await share(p.count * 200);
+      at.copy(position).applyQuaternion(back);
+      for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).multiplyScalar(size.x).add(at).toArray(spots, (base + i) * 3);
+      for (let i = 0; i < geometry.index.count; i++) index[n++] = geometry.index.getX(i) + base;
+      base += p.count;
+    }
+    for (const [name, a] of Object.entries(first.geometry.attributes)) {
+      if (name === "position") continue;
+      const step = wide(a), all = new a.array.constructor(total * step);
+      let row = 0;
+      for (const { geometry } of list) {
+        const from = geometry.attributes[name], stride = wide(from), start = from.offset || 0;
+        for (let i = 0; i < from.count; i++, row++) for (let c = 0; c < a.itemSize; c++) all[row * step + c] = from.array[start + i * stride + c];
+      }
+      whole.setAttribute(name, a.data ? new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(all, step), a.itemSize, 0, a.normalized) : new THREE.BufferAttribute(all, a.itemSize, a.normalized));
+    }
+    whole.setAttribute("position", new THREE.BufferAttribute(spots, 3)); whole.setIndex(new THREE.BufferAttribute(index, 1));
+    const one = new THREE.Mesh(whole, first.material);
+    one.quaternion.copy(first.quaternion);
+    group.remove(...list); group.add(one);
+  }
 }
 const library = new Map();
 export function sharedModel(name) {
@@ -243,7 +283,7 @@ export function walnut(k = 1) {
 
 const sight = new THREE.Frustum(), lens = new THREE.Matrix4();
 export function mirrorFloor({ w, d, y = 0, ground, uniforms = {}, scale = 0.5, strength = 1, tint = [1, 1, 1] }) {
-  const floor = new Reflector(new THREE.PlaneGeometry(w, d), {
+  const floor = new THREE.Reflector(new THREE.PlaneGeometry(w, d), {
     textureWidth: 512, textureHeight: 512, clipBias: 0.002, multisample: 0,
     shader: {
       name: "MirrorFloor",
@@ -330,8 +370,10 @@ export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
   camera.lookAt(view.look);
 }
 export const cue = (name, options) => window.takeSound?.play(name, options);
-export const hold = (name, amount) => window.takeSound?.hold(name, amount);
-export const scatter = (amount) => window.takeSound?.scatter(amount);
+export const follow = (name, amount, rate) => window.takeSound?.follow(name, Math.min(1, amount), rate);
+export const scatter = (amount, rate) => window.takeSound?.scatter(amount, rate);
+// re, fa, sol, la y do: con estas cinco notas nada choca aunque suene todo junto
+export const tune = (i) => [1, 1.189, 1.335, 1.498, 1.782][((i % 5) + 5) % 5] * 2 ** Math.floor(i / 5);
 export const note = (text) => window.takeTrail?.note(text);
 export function crossing() {
   let was = -1, now = -1;

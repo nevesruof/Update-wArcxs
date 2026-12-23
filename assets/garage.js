@@ -1,10 +1,12 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Path, V3, aim, band, bakeEnv, clamp, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, note, NOISE, view as frame } from "./kit.js?v=27";
-import { LENS, loadPorsche, PROFILE } from "./porsche.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { Path, V3, aim, band, bakeEnv, clamp, crossing, cue, decay, ease, ease2, follow, hump, lightCard, mirrorFloor, mix, note, NOISE, tune, view as frame, weld } from "./kit.js?v=28";
+import { LENS, loadPorsche, PROFILE } from "./porsche.js?v=28";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
 const TALL = 10.8, HOLD = [0.66 * 8.2, 0.765 * 8.2 + TALL - 8.2];
 const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];
+// el punto del recorrido donde se enciende cada arco, del fondo hacia aca
+const ARCH = Array.from({ length: FRAMES }, (_, i) => 0.82 + 0.065 * (0.5 - Math.sin(Math.asin(1 - (2 * (0.5 + i * 0.18)) / 1.9) / 3)));
 
 const LIGHTS = `
   uniform float uRun, uCross, uLong, uSide; uniform vec2 uStrip; uniform vec3 uRim;
@@ -71,12 +73,13 @@ const APART = {
   steer: [0, 0.42, 0.42, 0.42], seat: [0, 0.46, -0.1, 0.44], under: [0, -0.42, -0.15, 0.3],
 };
 const NAMES = {
-  body: ["chassis", "low", 1, [0, 0.16, 0]], shell: ["body", "low", 1.5, [0, 0.24, 0]], under: ["underbody", "low", 0.75, [0, -0.1, 0]],
-  wheel0: ["front wheel", "chime", 1.26, [0.34, 0, 0.1]], wheel1: ["rear wheel", "chime", 1, [0.34, 0, -0.1]], wheel2: ["rear wheel", "chime", 0.75, [-0.34, 0, -0.1]], wheel3: ["front wheel", "chime", 0.5, [-0.34, 0, 0.1]],
-  brake0: ["brake disc", "drum", 1.5, [0.2, 0, 0]], brake1: ["brake disc", "drum", 1.26, [0.2, 0, 0]], brake2: ["brake disc", "drum", 1, [-0.2, 0, 0]], brake3: ["brake disc", "drum", 0.75, [-0.2, 0, 0]],
-  right: ["door", "vibe", 1, [0.26, 0, 0]], left: ["door", "vibe", 0.75, [-0.26, 0, 0]], wing: ["rear wing", "vibe", 1.5, [0, 0.2, -0.16]], steer: ["steering wheel", "vibe", 1.26, [0, 0.16, 0.16]], seat: ["seat", "vibe", 0.5, [0, 0.2, 0]],
-  glass: ["windows", "glass", 1, [0, 0.22, 0]], front: ["headlights", "glass", 1.26, [0, 0.04, 0.26]], rear: ["tail lights", "glass", 0.75, [0, 0.04, -0.26]],
+  body: ["chassis", "pop", 0.891, [0, 0.16, 0]], shell: ["body", "pop", 1.189, [0, 0.24, 0]], under: ["underbody", "buzz", 1, [0, -0.1, 0]],
+  wheel0: ["front wheel", "wheel", 1.122, [0.34, 0, 0.1]], wheel1: ["rear wheel", "wheel", 1, [0.34, 0, -0.1]], wheel2: ["rear wheel", "wheel", 1, [-0.34, 0, -0.1]], wheel3: ["front wheel", "wheel", 1.122, [-0.34, 0, 0.1]],
+  brake0: ["brake disc", "disc", 1.122, [0.2, 0, 0]], brake1: ["brake disc", "disc", 1, [0.2, 0, 0]], brake2: ["brake disc", "disc", 1, [-0.2, 0, 0]], brake3: ["brake disc", "disc", 1.122, [-0.2, 0, 0]],
+  right: ["door", "door", 1, [0.26, 0, 0]], left: ["door", "door", 0.891, [-0.26, 0, 0]], wing: ["rear wing", "wing", 1, [0, 0.2, -0.16]], steer: ["steering wheel", "sway", 1.1, [0, 0.16, 0.16]], seat: ["seat", "sway", 0.94, [0, 0.2, 0]],
+  glass: ["windows", "pane", 1, [0, 0.22, 0]], front: ["headlights", "front", 1, [0, 0.04, 0.26]], rear: ["tail lights", "rear", 1, [0, 0.04, -0.26]],
 };
+const ORDER = Object.keys(APART).sort((a, b) => APART[a][3] - APART[b][3]);
 const HINGE = { left: [-0.78, 0, 0.62], right: [0.78, 0, 0.62], steer: [0.29, 0.68, 0.26], wing: [0, 1.1, -2], seat: [0.3, 0.4, -0.1] };
 
 export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
@@ -282,6 +285,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
   }
   loadPorsche().then(async (source) => {
     build(source);
+    await Promise.all(Object.values(groups).map((g) => weld(g.userData.hub || g)));
     car.traverse((o) => { if (o.isMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
     await prepare(car, camera, scene);
     scene.add(car);
@@ -410,19 +414,18 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       g.rotation.set(0, 0, 0);
       dress(g, false);
     }
-    hold("bow", 0);
     document.documentElement.classList.remove("apart");
   }
   function spin(dx) { if (apart > 0.92) { orbit.a -= dx * 3; orbit.v = clamp(dx * -1.2, -0.07, 0.07); } }
 
-  let speed = 0, apart = 0, awake = 0;
+  let speed = 0, apart = 0, awake = 0, lit = false, passed = 0, gone_ = 0;
   const step = crossing();
   const at = V3();
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
     const u = Math.max(0, p) * TALL, q = u < HOLD[0] ? u / 8.2 : u < HOLD[1] ? 0.66 + ((u - HOLD[0]) / (HOLD[1] - HOLD[0])) * 0.105 : (u - TALL + 8.2) / 8.2;
     const free = hump(q, 0.65, 0.668, 0.76, 0.775), v = path.at(q);
-    orbit.a += orbit.v; orbit.v *= Math.pow(0.93, dt * 60);
+    orbit.a += orbit.v * dt * 60; orbit.v *= decay(0.93, dt);
     if (!free) orbit.a = orbit.v = 0; else if (free < 1) orbit.a = Math.atan2(Math.sin(orbit.a), Math.cos(orbit.a));
     if (orbit.a) { const a = orbit.a * ease(free), x = v.pos.x, z = v.pos.z; v.pos.x = x * Math.cos(a) + z * Math.sin(a); v.pos.z = z * Math.cos(a) - x * Math.sin(a); }
     aim(camera, v, pointer, 0.16 * (1 - band(q, 0.9, 0.96)));
@@ -473,14 +476,16 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
 
     const before = apart;
     apart = hump(q, 0.565, 0.665, 0.765, 0.835);
-    hold("bow", Math.min(1, Math.abs(apart - before) / Math.max(dt, 0.008) * 0.9));
+    const jump = Math.abs(apart - before) > 0.25;
     const spread = calm ? ease(apart) : apart;
     car.position.y = 0.5 * ease(band(apart, 0, 0.6)); car.position.z = go;
     car.rotation.x = -0.014 * hump(q, 0.9, 0.915, 0.94, 0.96);
     for (const [name, [x, y, z, late]] of Object.entries(APART)) {
       const g = groups[name];
       if (!g) continue;
-      const k = ease2(band(spread, late, late + 0.52));
+      const k = ease2(band(spread, late, late + 0.52)), was = g.userData.away || 0, i = ORDER.indexOf(name);
+      if (!jump && (was === 0 || was === 1) !== (k === 0 || k === 1)) cue(was === 0 || was === 1 ? "loose" : "lands", { rate: tune(Math.floor(i / 2) - (k > was ? 3 : 5)), pan: x * 0.5, gain: 0.8 });
+      g.userData.away = k;
       g.position.set(x * k, y * k, z * k);
     }
     for (let i = 0; i < 4; i++) {
@@ -493,9 +498,14 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     if (ready) answer(t, dt);
 
     step.move((p < 0 ? p : q) + 1);
-    if (step.up(1.263)) cue("lamp");
-    if (step.up(1.826)) cue("shut");
-    if (step.up(1.905)) cue("leave");
+    if (flick > 0.5 !== lit) { lit = flick > 0.5; if (on > 0 && on < 1) cue("flick"); }
+    if (step.up(1.268)) cue("beam");
+    for (let i = 0; i < FRAMES; i++) if (step.up(1 + ARCH[i])) cue("arch", { rate: tune(i) });
+    const row = Math.floor(light.uRun.value / PERIOD);
+    if (row !== passed && speed > 3) cue("pass", { rate: 0.8 + 0.2 * Math.min(1, speed / 15), gain: Math.min(1, speed / 12) * light.uCross.value });
+    passed = row;
+    if (go !== gone_ && go < EXIT + 30) follow("motor", Math.abs(go - gone_) / Math.max(dt, 0.008) / 60, 0.7 + 1.5 * band(go, 0, EXIT));
+    gone_ = go;
   }
   function doorAt() {
     camera.updateMatrixWorld();

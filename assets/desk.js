@@ -1,8 +1,8 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, note, rbox, tall, view as frame, walnut } from "./kit.js?v=27";
-import { createThings } from "./things.js?v=27";
-import { AT, createLock } from "./lock.js?v=27";
-import { CMD, createLinks, K as INNER } from "./portal.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, follow, lightCard, minute, mix, mono, note, rbox, tall, view as frame, walnut } from "./kit.js?v=28";
+import { createThings } from "./things.js?v=28";
+import { AT, createLock } from "./lock.js?v=28";
+import { CMD, createLinks, K as INNER } from "./portal.js?v=28";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
@@ -283,6 +283,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     return uniform;
   });
   const lock = createLock({ aspect: SCREEN.w / SCREEN.h, frame: FRAMES[1], lights, blank, press: (enter) => press(enter ? ENTER : 38 + Math.floor(Math.random() * 46)) });
+  lock.uniforms.tWall.value.format = THREE.RGFormat;
   const display = (frame) => new THREE.ShaderMaterial({
     uniforms: { tKey: lights[0], tRim: lights[1], tCar: lights[2], uLit: { value: V3() }, uFrame: { value: new THREE.Vector2(...FRAMES[frame]) } },
     vertexShader: "varying vec2 vUv; varying vec3 vN, vView; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position, 1.0); vN = normalize(mat3(modelMatrix)*normal); vView = cameraPosition - w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }",
@@ -532,7 +533,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     c.fov = camera.fov; c.near = camera.near * sigma; c.far = camera.far * sigma;
     c.updateProjectionMatrix(); c.updateMatrixWorld(true);
   }
-  let typed = "", lastQ = -1, view = { scene, camera };
+  let typed = "", lastQ = -1, rush = 0, view = { scene, camera };
   const phase = { seg: "desk", p: 0, inside: false, here: 0 };
   function type(text, audible) {
     if (text === typed) return;
@@ -556,6 +557,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     const forward = lastQ >= 0 && q > lastQ && q - lastQ < 0.08;
     if (forward && lastQ < AT.cross - 0.012 && q >= AT.cross - 0.012) cue("through");
     if (forward && lastQ < AT.fly[0] + 0.03 && q >= AT.fly[0] + 0.03) cue("arrive");
+    if (forward && lastQ < AT.send[1] && q >= AT.send[1]) cue("on");
     lastQ = q;
     lock.update(q, t, dt, calm);
     lock.uniforms.uAfter.value = 0; strip.intensity = 0.55;
@@ -573,6 +575,8 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       inner.pose({ ...stage, open: 0, reveal: inside ? 1 : 0, space: inside ? 1 : 0 });
     } else if (q < AT.cross) {
       const come = ease2(band(q, 0, 0.19)), push = Math.pow(band(q, AT.send[0] + 0.02, AT.cross), 2.3), level = ease(band(push, 0, 0.6));
+      if (push !== rush && Math.abs(push - rush) < 0.3) follow("glide", (0.8 * Math.abs(push - rush)) / Math.max(dt, 0.008), 0.6 + 0.9 * push);
+      rush = push;
       const d = mix(mix(seat.d, login.d, come) * (1 - 0.045 * band(q, 0.19, AT.send[0])), CLOSE, push), side = seat.side * (1 - come);
       const rise = mix(seat.rise, login.rise, come) * (1 - level), dip = mix(seat.dip, login.dip, come) * (1 - level);
       aim(camera, { pos: inFront(d, rise, side), look: V3(side * 0.12, SCREEN.y - dip, SCREEN.z), fov: seat.fov }, pointer, 0.05 * come * (1 - push));
@@ -603,6 +607,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     const fin = inner.final, back = p < 0.17 ? mix(1, AT.fly[0], ease(p / 0.17)) : mix(AT.fly[0], AT.cross, ease(band(p, 0.17, 0.27))), inside = calm ? p < 0.2 : p < 0.27;
     const far_ = ease(band(p, 0.3, 0.56)), dark = ease(band(p, 0.4, 0.58)), stage = { open: 1, reveal: 0, space: 1, here: 0, t, dt };
     home.out = ease(band(p, 0.46, 0.56));
+    if (phase.seg === "end" && phase.inside && !inside) cue("through", { rate: 0.749 });
     illuminate(1, dt);
     if (lastQ >= 0) { lastQ = -1; lock.leave(); }
     type(CMD, false);

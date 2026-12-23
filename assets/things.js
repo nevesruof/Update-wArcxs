@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, note, sharedModel, tall, text, view } from "./kit.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { V3, asset, band, canvasTexture, clamp, cue, ease, loadModel, mix, modelUrl, note, sharedModel, tall, text, view } from "./kit.js?v=28";
 
 const LEFT = {
   wide: { hub: [-0.52, -0.36, 0.32], cup: [-0.86, -0.17, 0.7], sketch: [0.125, 0.335, -0.13], pencil: [0.185, 0.35, 1.2], driver: [0.42, 0.355, 0.42], screws: [0.3, 0.315, 0.4], keys: [-0.53, 0.33, 0.5], usb: [0.47, -0.2, 0.9], strip: [0.63, 0.06, -0.24], cases: [0.93, -0.36, -0.3], play: [0.74, -0.1, -0.35] },
@@ -28,7 +28,7 @@ function createBoard({ calm }) {
     g.fillStyle = "#000"; g.fillRect(0, 0, 8 * px, 6 * 144);
     g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.font = tall(132, 700);
     [...GLYPHS].forEach((c, i) => g.fillText(c, (i % 8 + 0.5) * px, (Math.floor(i / 8) + 0.5) * 144 + 47));
-  }, THREE.NoColorSpace);
+  }, THREE.NoColorSpace, THREE.RedFormat);
   const frame = new THREE.MeshStandardMaterial({ color: 0x0d0d0e, roughness: 0.45, metalness: 0.7 });
   const box = new THREE.Mesh(new THREE.BoxGeometry(W + 0.05, H + 0.05, 0.05), frame);
   box.position.z = -0.027; box.castShadow = box.receiveShadow = true;

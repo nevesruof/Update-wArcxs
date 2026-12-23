@@ -1,6 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Reflector } from "./vendor/three-r170.js?v=27";
-import { canvasTexture, FONT, view } from "./kit.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { canvasTexture, clamp, cue, ease, ease2, FONT, tune, view } from "./kit.js?v=28";
 
 export const K = 12;
 const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };
@@ -9,10 +8,6 @@ const MONO = 'ui-monospace, SFMono-Regular, "Geist Mono", monospace';
 export const CMD = "cd ./links";
 const TERM = { x: 44, header: 62, first: 112, step: 44, font: `500 30px ${MONO}` };
 const promptBase = (n) => TERM.first + n * TERM.step + 10;
-
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const sm = (t) => t * t * (3 - 2 * t);
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const rowVert = `
   uniform float uCurve, uR;
@@ -124,7 +119,7 @@ export function createLinks({ lite, calm }) {
   terminal.visible = false;
   scene.add(terminal);
   function openTerminal(open, close) {
-    const [x, y, z, w] = spot(), h = w * (GLASS.h / GLASS.w), k = sm(clamp01(open * 1.6)) * (1 - sm(clamp01(close * 5)));
+    const [x, y, z, w] = spot(), h = w * (GLASS.h / GLASS.w), k = ease(clamp(open * 1.6)) * (1 - ease(clamp(close * 5)));
     terminal.material.uniforms.uOpen.value = k;
     terminal.visible = k > 0.002;
     terminal.scale.set(w * (0.96 + 0.04 * k), h * k, 1);
@@ -134,7 +129,7 @@ export function createLinks({ lite, calm }) {
 
   let floor;
   if (!lite) {
-    floor = new Reflector(new THREE.PlaneGeometry(220, 220), { textureWidth: 512, textureHeight: 512, clipBias: 0.002, shader: FloorShader });
+    floor = new THREE.Reflector(new THREE.PlaneGeometry(220, 220), { textureWidth: 512, textureHeight: 512, clipBias: 0.002, shader: FloorShader });
   } else {
     floor = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), new THREE.MeshBasicMaterial({ color: 0x050506 }));
   }
@@ -240,7 +235,7 @@ export function createLinks({ lite, calm }) {
     const mirror = new THREE.Mesh(rowGeo, mirrorMat);
     group.add(flat, mesh);
     scene.add(group, mirror);
-    const line = { kind, index, group, flat, slice, mesh, mirror, full, bar: 0, flatPos: new THREE.Vector3(), finalPos: new THREE.Vector3(), size: new THREE.Vector2(1, 1), textEnd: 0 };
+    const line = { kind, index, group, flat, slice, mesh, mirror, full, bar: 0, flatPos: new THREE.Vector3(), finalPos: new THREE.Vector3(), size: new THREE.Vector2(1, 1), textEnd: 0, k: 0 };
     return line;
   }
 
@@ -365,25 +360,27 @@ export function createLinks({ lite, calm }) {
     const shown = openTerminal(open, reveal);
     const n = lines.length;
     lines.forEach((l, i) => {
-      const k = ease(clamp01((reveal * (1 + n * 0.06) - i * 0.06)));
+      const k = ease2(clamp((reveal * (1 + n * 0.06) - i * 0.06)));
+      if (l.k < 0.9 && k >= 0.9 && k - l.k < 0.5) cue("lands", { rate: tune(i - 2), gain: 0.7 });
+      l.k = k;
       const gFlat = flatH / l.size.y;
       const s = THREE.MathUtils.lerp(gFlat * inWindow(), 1, k);
       tmp.lerpVectors(l.flatPos, l.finalPos, k);
       tmp.z -= Math.sin(k * Math.PI) * 6;
       tmp.y += Math.sin(k * Math.PI) * 0.6 * (i / n - 0.5);
-      tmp.z += (i - (n - 1) / 2) * 2.6 * k * (1 - sm(clamp01(here * 1.1)));
+      tmp.z += (i - (n - 1) / 2) * 2.6 * k * (1 - ease(clamp(here * 1.1)));
       l.group.position.copy(tmp);
       l.group.scale.setScalar(s);
       l.flat.scale.set(flatW / gFlat, flatH / gFlat, 1);
       l.mesh.scale.set(l.size.x, l.size.y, 1);
-      const fo = (1 - sm(clamp01((k - 0.03) / 0.12))) * sm(clamp01(shown * 3 - 2));
+      const fo = (1 - ease(clamp((k - 0.03) / 0.12))) * ease(clamp(shown * 3 - 2));
       l.flat.material.opacity = fo;
       l.flat.visible = fo > 0.002;
-      const fu = sm(clamp01((k - 0.1) / 0.22));
+      const fu = ease(clamp((k - 0.1) / 0.22));
       const u = l.mesh.material.uniforms;
       l.mesh.visible = fu > 0;
       u.uOpacity.value = fu;
-      u.uCurve.value = sm(k) * (calm ? 0 : 1);
+      u.uCurve.value = ease(k) * (calm ? 0 : 1);
       const want = here > 0.98 && l.kind === "row" && l.index === hover ? 1 : 0;
       l.bar += (want - l.bar) * Math.min(1, dt * (want ? 9 : 12));
       if (calm) l.bar = want;
@@ -397,7 +394,7 @@ export function createLinks({ lite, calm }) {
     });
     const pl = lines[lines.length - 1];
     if (pl) {
-      const k = ease(clamp01(reveal * (1 + n * 0.06) - (n - 1) * 0.06));
+      const k = ease2(clamp(reveal * (1 + n * 0.06) - (n - 1) * 0.06));
       const s = pl.group.scale.x;
       const ch = pl.size.y * 0.5 * s;
       cursor.scale.set(ch * 0.55, ch, 1);
@@ -405,16 +402,16 @@ export function createLinks({ lite, calm }) {
       const bend = pl.mesh.material.uniforms.uCurve.value * (R - Math.sqrt(Math.max(R * R - cx * cx, 0)));
       cursor.position.set(cx, pl.group.position.y + ch * 0.04, pl.group.position.z + 0.01 + bend);
       const blink = calm ? 1 : (Math.sin(t * 6.2) > -0.2 ? 1 : 0);
-      cursor.material.opacity = sm(clamp01((k - 0.4) / 0.4)) * blink;
+      cursor.material.opacity = ease(clamp((k - 0.4) / 0.4)) * blink;
       cursor.visible = cursor.material.opacity > 0;
     }
     glassLayer.visible = glassGlow.visible = !calm && here < 0.2;
     wallMat.uniforms.uTime.value = t;
-    wallMat.uniforms.uGlow.value = sm(clamp01(space));
+    wallMat.uniforms.uGlow.value = ease(clamp(space));
     wallMat.uniforms.uHover.value += ((hover >= 0 && here > 0.98 ? 1 : 0) - wallMat.uniforms.uHover.value) * Math.min(1, dt * 4);
     if (hover >= 0) { const hl = lines[hover + 1]; if (hl) wallMat.uniforms.uHoverY.value = hl.group.position.y; }
     dustMat.uniforms.uTime.value = t;
-    dustMat.uniforms.uAmount.value = sm(clamp01(space)) * (0.22 + 0.78 * Math.sin(Math.PI * clamp01(here)));
+    dustMat.uniforms.uAmount.value = ease(clamp(space)) * (0.22 + 0.78 * Math.sin(Math.PI * clamp(here)));
     if (floor.material.uniforms && floor.material.uniforms.uCam) floor.material.uniforms.uCam.value.copy(camera.position);
   }
 
@@ -459,5 +456,5 @@ export function createLinks({ lite, calm }) {
     if (floor.getRenderTarget) floor.getRenderTarget().setSize(Math.round(w * pr * 0.5), Math.round(h * pr * 0.5));
     layout(w / h < 0.9, w / h);
   }
-  return { scene, camera, rt, pose, setRows, setTyped, setHover, rects, resize, get final() { return finalCam; }, get count() { return rows.length; } };
+  return { scene, camera, rt, pose, setRows, setTyped, setHover, rects, resize, get final() { return finalCam; } };
 }

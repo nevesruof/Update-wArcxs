@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=27">
-<link rel="modulepreload" href="/assets/kit.js?v=27">
-<link rel="modulepreload" href="/assets/hall.js?v=27">
-<link rel="modulepreload" href="/assets/cut.js?v=27">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=27">
+<link rel="modulepreload" href="/assets/stage.js?v=28">
+<link rel="modulepreload" href="/assets/kit.js?v=28">
+<link rel="modulepreload" href="/assets/hall.js?v=28">
+<link rel="modulepreload" href="/assets/cut.js?v=28">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=28">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -745,7 +745,7 @@ function setMuted(muted) {
 function toggleSound() {
   setMuted(!music.muted);
   trail.note(music.muted ? "sound off" : "sound on");
-  sfx.play("open", { menu: true });
+  sfx.play("on", { menu: true });
 }
 
 function paintSound() {
@@ -759,52 +759,64 @@ function paintSound() {
 
 const sfx = (() => {
   const SOUNDS = {
-    sign: { in: "sign", at: 0.17, long: 6.8, scene: true, tone: true, rest: 9 },
-    arrive: { at: 0.17, long: 5.6, scene: true, tone: true, rest: 9 },
-    strike: { at: 5.89, long: 4, scene: true, rest: 6 },
-    shut: { at: 10.01, long: 1.6, rest: 4 },
-    bow: { at: 11.73, long: 5.7, tone: true },
-    lamp: { at: 17.55, long: 2.4, scene: true, rest: 4 },
-    through: { at: 20.07, long: 3.4, scene: true, rest: 6 },
-    leave: { at: 23.59, long: 2.8, scene: true, rest: 6 },
-    open: { at: 26.51, long: 1.6, tone: true, rest: 0.2 },
-    close: { at: 28.23, long: 1.4, tone: true, rest: 0.2 },
-    drip: { at: [29.75, 31.57, 33.17], long: 1.48, vary: 0.06, tire: 0.72, rest: 0.12 },
-    slap: { at: 34.86, long: 1.8, vary: 0.05, rest: 0.8 },
-    needle: { at: 36.78, long: 2.4, rest: 1 },
-    board: { at: 39.3, long: 1.6, rest: 1.2 },
-    tile: { at: [41.02, 42.14, 43.26, 44.38, 45.5], long: 1, vary: 0.12, loose: 0.45, rest: 0.03 },
-    key: { at: [46.62, 47.04, 47.46, 47.88], long: 0.3, vary: 0.04, loose: 0.3, rest: 0.03 },
-    enter: { at: 48.3, long: 0.5, rest: 0.2 },
-    lift: { at: 48.92, long: 0.55, vary: 0.05, rest: 0.15 },
-    lay: { at: 49.59, long: 0.55, vary: 0.05, rest: 0.15 },
-    fold: { at: 50.26, long: 0.75, vary: 0.05, rest: 0.15 },
-    eject: { in: "touch", at: 0.17, long: 1.55, rest: 0.3 },
-    insert: { in: "touch", at: 1.84, long: 1.55, rest: 0.3 },
-    seek: { in: "touch", at: [3.51, 4.13, 4.75], long: 0.5, vary: 0.04, rest: 0.09 },
-    tick: { in: "touch", at: 5.37, long: 0.7, rest: 0.03 },
-    blink: { in: "touch", at: 6.19, long: 1.2, rest: 0.1 },
-    unroll: { in: "touch", at: 7.51, long: 1.6, rest: 0.3 },
-    erase: { in: "touch", at: 9.23, long: 1.6, rest: 0.4 },
-    switch: { in: "touch", at: 10.95, long: 0.6, rest: 0.3 },
-    low: { in: "touch", at: 11.67, long: 3, rest: 0.06 },
-    chime: { in: "touch", at: 14.79, long: 2.6, rest: 0.06 },
-    drum: { in: "touch", at: 17.51, long: 2.4, rest: 0.06 },
-    vibe: { in: "touch", at: 20.03, long: 2.7, rest: 0.06 },
-    glass: { in: "touch", at: 22.85, long: 2.6, rest: 0.06 },
-    drift: { in: "touch", at: 25.57, long: 4.9, rest: 2 },
-    coin: { in: "touch", at: 30.59, long: 6.9, scene: true, rest: 3 },
+    sign: { in: "sign", at: 0.16, long: 6.2, scene: true, tone: true, rest: 9 },
+    arrive: { at: 0.16, long: 4.6, scene: true, tone: true, rest: 6 },
+    strike: { at: 4.86, long: 2.14, scene: true, rest: 3 },
+    through: { at: 34.31, long: 2.06, scene: true, rest: 3 },
+    on: { at: 7.11, long: 1.23, rest: 0.1 },
+    beam: { at: 8.44, long: 1.9, rest: 2 },
+    flick: { at: 10.45, long: 0.1, vary: 0.08, rest: 0.03 },
+    arch: { at: 10.66, long: 2.04, rest: 0.05 },
+    pass: { at: 12.8, long: 0.5, rest: 0.08 },
+    loose: { at: 13.4, long: 0.48, vary: 0.01, rest: 0.03 },
+    lands: { at: 13.98, long: 0.65, vary: 0.01, rest: 0.03 },
+    slap: { at: 14.74, long: 1.24, rest: 0.6 },
+    drip: { at: [16.08, 17.28, 18.54], long: 1.16, tire: 0.72, rest: 0.12 },
+    needle: { at: 19.79, long: 1.2, rest: 1 },
+    board: { at: 21.09, long: 1.57, rest: 1.2 },
+    tile: { at: [22.77, 23.06, 23.37, 23.69, 24.01], long: 0.22, vary: 0.06, loose: 0.45, rest: 0.03 },
+    key: { at: [24.3, 24.56, 24.82, 25.08], long: 0.16, vary: 0.03, loose: 0.3, rest: 0.03 },
+    enter: { at: 25.34, long: 0.7, rest: 0.2 },
+    tick: { at: 26.14, long: 0.78, rest: 0.03 },
+    lift: { at: 27.02, long: 0.4, vary: 0.03, rest: 0.15 },
+    lay: { at: 27.53, long: 0.37, vary: 0.03, rest: 0.15 },
+    fold: { at: 28.0, long: 0.59, vary: 0.03, rest: 0.15 },
+    switch: { at: 28.7, long: 0.5, rest: 0.3 },
+    open: { at: 29.3, long: 1.49, rest: 0.2 },
+    close: { at: 30.9, long: 0.77, rest: 0.2 },
+    rise: { at: 31.77, long: 1.18, rest: 0.2 },
+    sink: { at: 33.06, long: 1.15, rest: 0.2 },
+    glide: { at: 36.48 },
+    motor: { at: 38.98 },
+    eject: { in: "touch", at: 0.16, long: 1.75, here: true, rest: 0.3 },
+    insert: { in: "touch", at: 2.02, long: 1.75, here: true, rest: 0.3 },
+    seek: { in: "touch", at: [3.87, 5.39, 6.91], long: 1.42, here: true, rest: 0.09 },
+    unroll: { in: "touch", at: 8.44, long: 1.9, here: true, rest: 0.3 },
+    erase: { in: "touch", at: 10.44, long: 1.1, rest: 0.4 },
+    blink: { in: "touch", at: 11.65, long: 0.72, rest: 0.1 },
+    pop: { in: "touch", at: 12.47, long: 1.66, here: true, rest: 0.06 },
+    buzz: { in: "touch", at: 14.23, long: 1.76, here: true, rest: 0.06 },
+    wheel: { in: "touch", at: 16.09, long: 2.73, here: true, rest: 0.06 },
+    disc: { in: "touch", at: 18.92, long: 2.4, here: true, rest: 0.06 },
+    door: { in: "touch", at: 21.42, long: 3.4, here: true, rest: 0.06 },
+    wing: { in: "touch", at: 24.92, long: 2.19, here: true, rest: 0.06 },
+    sway: { in: "touch", at: 27.21, long: 2.91, here: true, rest: 0.06 },
+    pane: { in: "touch", at: 30.23, long: 2.4, here: true, rest: 0.06 },
+    front: { in: "touch", at: 32.74, long: 2.12, here: true, rest: 0.06 },
+    rear: { in: "touch", at: 34.97, long: 2.84, here: true, rest: 0.06 },
+    drift: { in: "touch", at: 37.91, long: 5, here: true, rest: 2 },
+    coin: { in: "touch", at: 43.01, long: 4.84, here: true, scene: true, rest: 3 }
   };
 
-  const MARK = 0.05, files = { sign: null, rest: null, touch: null }, asked = {}, live = new Set(), last = new Map();
-  let ctx = null, out = null, waking = null, scene = null, string = null, dust = 0;
+  const MARK = 0.05, files = { sign: null, rest: null, touch: null }, asked = {}, live = new Set(), last = new Map(), loops = {};
+  let ctx = null, out = null, waking = null, scene = null, dust = 0;
   const song = () => music.playing || Boolean(manual.audio && !clip.paused);
   const level = () => (music.muted ? 0 : Math.min(1.25, Math.sqrt(music.volume / 40)) * (song() ? 0.5 : 1));
   const running = () => ctx?.state === "running";
 
   // cada navegador le agrega otro silencio al principio del mp3, por eso el archivo trae una marca y de ahi mido
   function load(name) {
-    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=27`)
+    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=28`)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
       .then((bytes) => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000).decodeAudioData(bytes))
       .then((buffer) => {
@@ -842,7 +854,7 @@ const sfx = (() => {
   }
   function begin(name, { due, pan = 0, gain = 1, rate = 1 } = {}, late = 0) {
     const sound = SOUNDS[name], at = pick(sound), file = files[sound.in || "rest"];
-    const source = ctx.createBufferSource(), voice = { source, gain: ctx.createGain(), done: false };
+    const source = ctx.createBufferSource(), voice = { source, gain: ctx.createGain(), here: sound.here, done: false };
     const start = ctx.currentTime + (due ? Math.max(0, (due - performance.now()) / 1000 - (ctx.outputLatency || 0)) : 0);
     source.buffer = file.buffer;
     source.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * (sound.vary || 0));
@@ -863,47 +875,60 @@ const sfx = (() => {
     last.set(name, now);
     if (sound.tire) { sound.fresh = Math.min(1, (sound.fresh ?? 1) * sound.tire + (now - before) / 6000); options = { ...options, gain: Math.max(0.3, sound.fresh) }; }
     const due = options.due || now, file = sound.in || "rest";
-    if (running() && files[file]) return begin(name, options);
+    if (running() && files[file]) return begin(name, options, now - due > 40 ? (now - due) / 1000 : 0);
     Promise.all([waking, load(file)]).then(() => {
       const late = Math.max(0, (performance.now() - due) / 1000);
       if (running() && files[file] && level() && late < sound.long * 0.3) begin(name, options, late);
     });
   }
-  function hold(name, amount) {
-    if (!string && (amount < 0.02 || !running() || !files.rest)) return;
-    if (!string) {
+  function follow(name, amount, rate = 1) {
+    let loop = loops[name];
+    if (song() || !level() || html.classList.contains("menu-open")) amount = 0;
+    if (!loop) {
+      if (amount < 0.02 || !running() || !files.rest) return;
       const source = ctx.createBufferSource(), gain = ctx.createGain(), from = SOUNDS[name].at + files.rest.shift + 0.2;
-      Object.assign(source, { buffer: files.rest.buffer, loop: true, loopStart: from, loopEnd: from + 5.2 });
+      Object.assign(source, { buffer: files.rest.buffer, loop: true, loopStart: from, loopEnd: from + 2 });
       gain.gain.value = 0;
+      source.playbackRate.value = rate;
       source.connect(gain).connect(out);
       source.start(0, from);
-      string = { source, gain, at: 0, idle: 0 };
+      loop = loops[name] = { source, gain: gain.gain, at: 0, idle: 0 };
     }
     const now = ctx.currentTime;
-    if (now - string.at < 0.06) return;
-    string.at = now;
-    const { gain } = string.gain;
-    gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(SOUNDS[name].tone && song() ? 0 : amount, now, 0.16);
-    gain.setTargetAtTime(0, now + 0.14, 0.4);
-    clearTimeout(string.idle);
-    string.idle = setTimeout(() => { string.source.stop(); string = null; }, 4000);
+    if (now - loop.at < 0.03) return;
+    loop.at = now;
+    loop.source.playbackRate.setTargetAtTime(rate, now, 0.03);
+    loop.gain.cancelScheduledValues(now);
+    loop.gain.setTargetAtTime(amount, now, 0.04);
+    loop.gain.setTargetAtTime(0, now + 0.09, 0.07);
+    if (amount < 0.02) return;
+    clearTimeout(loop.idle);
+    loop.idle = setTimeout(drop, 1500, name);
   }
-  function scatter(amount) {
-    for (dust = Math.min(3, dust + amount); dust >= 1; dust--) play("tile", { pan: Math.random() * 1.6 - 0.8, gain: 0.5 + Math.min(0.5, amount) });
+  function drop(name) {
+    const loop = loops[name];
+    if (!loop) return;
+    clearTimeout(loop.idle);
+    loop.source.stop();
+    loops[name] = null;
   }
+  function scatter(amount, rate = 1) {
+    for (dust = Math.min(3, dust + amount); dust >= 1; dust--) play("tile", { rate, pan: Math.random() * 1.6 - 0.8, gain: 0.5 + Math.min(0.5, amount) });
+  }
+  function leave() { live.forEach((voice) => voice.here && hush(voice, 0.12)); }
   document.addEventListener("visibilitychange", () => {
     if (!ctx) return;
     if (!document.hidden) return void (level() && ctx.resume().catch(() => {}));
     live.forEach((voice) => voice.source.stop());
+    Object.keys(loops).forEach(drop);
     ctx.suspend().catch(() => {});
   });
   const ready = () => ctx && level() && load("touch");
-  return { play, hold, scatter, load, wake, sync, ready };
+  return { play, follow, scatter, leave, load, wake, sync, ready };
 })();
 window.takeSound = sfx;
 const trail = (() => {
-  const files = { kv: "hall", listening: "music", links: "portal", end: "hall", shelf: "objects" }, book = { runs: {}, log: [], ports: {} };
+  const files = { kv: "hall", listening: "music", links: "portal", end: "last", shelf: "objects" }, book = { runs: {}, log: [], ports: {} };
   const inputs = { touch: "touch screen", mouse: "mouse", pen: "pen", keyboard: "keyboard", screen: "screen" };
   try {
     Object.assign(book, JSON.parse(localStorage.getItem("trail")) || {});
@@ -1142,6 +1167,7 @@ function nextCandidate() {
   music.loaded = "";
   music.retryAt = Date.now() + [3000, 10000, 30000][Math.min(music.failures++, 2)];
   music.key = "";
+  paintSound();
 
   if (wasManual && !manual.starting && manual.audio && manual.full) previewFallback();
 }
@@ -1249,7 +1275,6 @@ function syncSpotify() {
 function followLive() {
   clearTimeout(music.beat);
   syncSpotify();
-  paintSound();
   if (music.entered && livePosition() !== null && (music.playing || !document.hidden)) music.beat = setTimeout(followLive, 1000);
 }
 
@@ -1257,6 +1282,7 @@ function startMusic() {
   if (music.entered) return;
   music.entered = true;
   $("sound").hidden = false;
+  paintSound();
   const onGesture = () => {
     unlockClip();
     if (!music.muted) sfx.wake();
@@ -1745,7 +1771,7 @@ function renderSkell() {
   stageCall("skell", project.visuals.map((image) => ({ image })));
 }
 
-const flow = { list: [], sy: 0, name: "", lenis: null, vh: window.innerHeight, w: window.innerWidth, dirty: true };
+const flow = { list: [], at: 0, sy: 0, name: "", lenis: null, vh: window.innerHeight, w: window.innerWidth, dirty: true };
 function setVh(force) {
   if (!force && Math.abs(window.innerWidth - flow.w) < 2) return;
   flow.w = window.innerWidth;
@@ -1819,11 +1845,11 @@ function showPiece(id, at, first, last) {
   section.querySelector(".facts").textContent = piece.note;
   section.querySelector(".credit").innerHTML = piece.href ? `model by <a href="${esc(piece.href)}" target="_blank" rel="noopener">${esc(piece.by)}</a>, ${esc(piece.license)}` : "modeled for this page";
 }
-function tickFlow() {
+function tickFlow(dt = 1 / 60) {
   const dirty = flow.dirty;
   if (dirty) measure();
   const y = flow.lenis ? flow.lenis.animatedScroll : window.scrollY;
-  flow.sy = flow.lenis ? y : flow.sy + (y - flow.sy) * 0.35;
+  flow.sy = flow.lenis ? y : flow.sy + (y - flow.sy) * (1 - Math.pow(0.65, dt * 60));
   if (Math.abs(y - flow.sy) < 0.1) flow.sy = y;
   if (!dirty && window.takeScroll?.y === flow.sy) return;
   let index = 0;
@@ -1849,7 +1875,8 @@ function tickFlow() {
 function loopFlow(now) {
   requestAnimationFrame(loopFlow);
   flow.lenis?.raf(now);
-  tickFlow();
+  tickFlow(Math.min(0.05, (now - flow.at) / 1000));
+  flow.at = now;
   window.takeFrame?.(now);
 }
 function goTo(hash) {
@@ -2016,8 +2043,10 @@ function setupLetter() {
   const page = `<div class="page"><p class="hello">${esc(data.hello)}</p><div class="words">${data.lines.map((line) => `<p>${esc(line)}</p>`).join("")}</div><p class="sign">${esc(data.sign)}<svg viewBox="0 0 370 60" aria-hidden="true"><path pathLength="1" d="M6,34C92,12 214,6 356,16C262,20 158,30 96,50C168,38 236,34 300,36"/></svg></p></div>`;
   const third = (i) => `<div class="third"${i === 1 ? "" : ' aria-hidden="true"'}><div class="face">${page}</div>${i === 1 ? "" : '<div class="back"></div>'}</div>`;
   const clip = '<svg class="clip" viewBox="0 0 44 124" aria-hidden="true"><defs><linearGradient id="clipSteel" x1="0" x2="1" y1="0" y2="0.3"><stop offset="0" stop-color="#6e7276"/><stop offset="0.28" stop-color="#f7f9fa"/><stop offset="0.5" stop-color="#8f9498"/><stop offset="0.74" stop-color="#fdfefe"/><stop offset="1" stop-color="#6a6e72"/></linearGradient></defs><path d="M30,42V94C30,108 14,108 14,94V22C14,2 38,2 38,22V100C38,124 6,124 6,100V40" fill="none" stroke="url(#clipSteel)" stroke-width="3.6" stroke-linecap="round"/></svg>';
+  let folds = [];
   const close = () => {
     if (sheet.classList.contains("closing")) return;
+    folds.forEach(clearTimeout);
     sheet.classList.add("closing");
     layer.style.background = "transparent";
     sfx.play("fold", { rate: 1.12 });
@@ -2036,7 +2065,7 @@ function setupLetter() {
     layer.hidden = false;
     sfx.play("lift");
     trail.note("letter opened");
-    if (!calm) [470, 920].forEach((ms, i) => setTimeout(() => !layer.hidden && sfx.play("fold", { rate: 1 - i * 0.08 }), ms));
+    folds = calm ? [] : [470, 920].map((ms, i) => setTimeout(() => sfx.play("fold", { rate: 1 - i * 0.08 }), ms));
     $("letterClose").focus({ preventScroll: true });
   });
   $("letterClose").addEventListener("click", close);
@@ -2110,6 +2139,6 @@ function init() {
   runIgnition(startMusic);
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=27"></script>
+<script type="module" src="/assets/stage.js?v=28"></script>
 </body>
 </html>

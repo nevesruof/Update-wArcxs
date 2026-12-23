@@ -1,14 +1,14 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import * as three from "three";
 
 const dir = "assets/vendor";
 await mkdir(dir, { recursive: true });
 const files = (await readdir("assets")).filter((name) => name.endsWith(".js"));
 const sources = await Promise.all(files.map((name) => readFile(`assets/${name}`, "utf8")));
-const symbols = [...new Set(Array.from(sources.join("\n").matchAll(/\bTHREE\.(\w+)/g), m => m[1]))];
+const symbols = [...new Set(Array.from(sources.join("\n").matchAll(/\bTHREE\.(\w+)/g), m => m[1]))].filter((name) => name in three);
 const modules = [
-  "postprocessing/EffectComposer", "postprocessing/Pass", "postprocessing/ShaderPass",
-  "postprocessing/UnrealBloomPass", "postprocessing/OutputPass",
+  "postprocessing/EffectComposer", "postprocessing/Pass", "postprocessing/ShaderPass", "postprocessing/UnrealBloomPass",
   "loaders/GLTFLoader", "objects/Reflector"
 ];
 const contents = [

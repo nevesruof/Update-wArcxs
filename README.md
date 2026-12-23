@@ -21,7 +21,7 @@ Cada sala se abre desde un objeto de la anterior.
 
 ## Archivos
 - `index.html`: HTML, CSS, datos en vivo (Discord, Stats.fm, juegos, letras, reproductor), sonido y scroll. `profile` tiene los textos; `captionRange` y `data-h` controlan cuándo aparece cada texto y cuánto mide cada sección. `standAt` es el punto de cada sala al que lleva el menú.
-- `assets/stage.js`: el director. Decide qué sala se ve en cada punto del scroll, mezcla dos cuando hay transición (`plan`) y aplica bloom, lente y color. `peek` pone otra sala en el cuadro del menú sin mover la página.
+- `assets/stage.js`: el director. Decide qué sala se ve en cada punto del scroll, mezcla dos cuando hay transición (`plan`) y aplica bloom, lente y color. Una sala no se dibuja hasta que su material está en la gráfica (`prepare`). `peek` pone otra sala en el cuadro del menú sin mover la página.
 - `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `evidence.js`, `garage.js`, `desk.js`, `last.js`: una sala por archivo (`shelf` sale de `objects.js` y `end`, de `desk.js` y `last.js`). Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`. Si algo puede quedar encendido o a medio gesto, la sala devuelve también `leave`, y `stage.js` la llama al salir.
 - `assets/fall.bin`: la caída del emblema, 60 posiciones por segundo. Sale de una simulación de cuerpo rígido (`scripts/coin.c`, con el contorno real en `coin.txt`), y la sombra, el reflejo y el sonido usan esa misma trayectoria.
 - `assets/cut.js`: convierte los trazos de `index.html` (emblema y letras) en las piezas de cromo. El encabezado y el 3D salen del mismo dibujo.
@@ -40,7 +40,7 @@ Cada sala se abre desde un objeto de la anterior.
 - `assets/sketch.webp`, `strip.webp`: la hoja del cuaderno y la tira de fotos del 911.
 - `assets/desk/`: el plano (trazado desde el mismo modelo del garage), la hoja de Skell, las dos etiquetas y la foto de la pared de bloques. La letra a mano es Nanum Pen Script (OFL).
 - `assets/fonts/`: Archivo y Martian Mono (licencia OFL) con el ancho ya fijado. Safari ignora el ancho de una fuente variable en un canvas, y así las hojas salen iguales en todos los navegadores. La carta usa Mrs Saint Delafield e IM Fell DW Pica, y la lista de enlaces, Michroma (OFL las tres).
-- `assets/kit.js`: piezas comunes (rutas de cámara, suelo espejo, texturas de texto, carga de modelos) y la cola de trabajo pesado: `share` pide turno y `spend` reparte unos megas por cuadro.
+- `assets/kit.js`: piezas comunes (rutas de cámara, suelo espejo, texturas de texto, carga de modelos) y la cola de trabajo pesado: `share` pide turno y `spend` reparte unos megas por cuadro. `weld` junta las piezas quietas que comparten material.
 - `assets/mesh-worker.js`: descomprime los modelos fuera del hilo principal. Hay uno solo para todos.
 - `assets/vendor/`: three.js r170, meshopt y Lenis. Si una sala usa una clase nueva de three.js hay que regenerarlo:
 
@@ -53,7 +53,7 @@ node scripts/vendor.mjs
 
 ## Lo que se toca
 - Galería (`steps` y `taps` en `objects.js`): la PS2 abre la bandeja, con un disco de Take dentro; en el disco duro el brazo va a donde se toca; el volante enciende sus botones y después cada uno se puede pulsar; el Huracán derrapa por la pared, deja la goma marcada y vuelve a su sitio (`DRIFT` son los puntos de la ruta: segundo, x, y, giro); el 911 se vuelve hacia quien lo toca y enciende sus faros, con la luz calculada desde donde están las lentes (`LENS`, en `porsche.js`). La primera vez que un objeto queda en pantalla hace un amago de su gesto, y esa es toda la instrucción.
-- 911 desarmado (`NAMES` y `swing` en `garage.js`): nombre, sonido, nota y movimiento de cada pieza.
+- 911 desarmado (`NAMES` y `swing` en `garage.js`): nombre, sonido, altura y movimiento de cada pieza.
 - Rastro (`trail` en `index.html`): salas abiertas, gestos y entradas usadas, con su hora. Vive en `localStorage`, no se envía a ningún sitio y no guarda nada más. `trail.note("…")` escribe una línea.
 
 ## Presencia y hora
@@ -63,24 +63,23 @@ El estado llega con los mismos datos de Discord que ya usa la portada; no hay pe
 Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro se despega de la T grande y vuela hasta el logo del encabezado; al subir hace el camino de vuelta. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
 
 ## Sonido
-Todo sale de grabaciones reales y de cinco materiales: cromo (vibráfono tocado con arco, gong), agua, muro (piedra), papel y máquina (teclas, interruptor, tambor de freno). Las notas son siempre del mismo acorde de re: la entrada lo deja abierto y la llegada a los enlaces lo resuelve.
+Todo es sintético y sale de la misma caja: senos limpios con un poco de FM y una sola sala. Las notas son siempre re, fa, sol, la y do (`tune`, en `kit.js`), así nada choca aunque suene junto. Cada sonido se dibujó con la curva de lo que acompaña, y lo que se mueve con el scroll suena mientras se mueve y se calla cuando se para.
 
 | Cuándo | Qué |
 | --- | --- |
-| Entrada | El emblema cae al agua y cada letra levanta su nota |
-| Tocar el agua, fundas que caen | Gotas; insistir baja el volumen |
-| La pared que gira y se deshace | Losas sueltas, tantas como avance el scroll |
-| El emblema contra el muro, los faros, el portón, entrar al monitor | Un golpe, un interruptor, el coche que se va, el paso al otro lado |
-| El 911 desarmado | Un tambor de freno con arco que suena mientras las piezas se mueven |
-| Escritorio y carta | Papel, tablero (solo la primera vez o al tocarlo) y teclas de la contraseña |
-| Menú y capturas | Dos notas que suben al abrir y bajan al cerrar |
-| Objetos y disco | Lo que hace cada mecanismo: la bandeja, el brazo que busca, los botones, la goma del Huracán, que sigue lo que resbala el eje de atrás |
-| Piezas del 911 | Una nota del acorde por pieza, con el material de cada una: tambor de freno para los frenos, copa para los vidrios y las luces, campana para las ruedas, vibráfono para puertas, alerón, volante y asiento, gong para la carrocería y el chasis |
-| Final | Cromo contra piedra, un golpe por cada contacto de la simulación, y el re más grave cuando la frase queda escrita |
+| Entrada | Baja con el emblema, golpea cuando toca el agua, las losas suenan conforme las cruza la onda y T, K y E suben con su nota |
+| Muros que giran o se deshacen | Un tic por losa, tantos como avance el scroll, más agudos hacia el final |
+| Cambios de sala que se abren (línea, ranura, cañón del disco) y la entrada al monitor | `glide`, un tono que sigue la abertura: su velocidad es el volumen y su posición, la altura |
+| Pantallas de los juegos | Se encienden con dos notas, cada una en la suya |
+| 911 | Los faros arrancan, cada luz del túnel pasa una vez, cada pieza avisa al soltarse y al llegar, cada arco del fondo tiene su nota y el coche sale con `motor`, que sigue su velocidad |
+| Piezas del 911 | Una por gesto: la rueda se frena a tics, el disco se enfría, la puerta sube y baja, el alerón vibra, el volante se mece |
+| Objetos y disco duro | La bandeja dura lo que tarda en abrirse, el brazo busca y el plato acelera, el Huracán sigue su ruta (`DRIFT`), los anillos suben en 1.15 s y borrar una línea sube hasta que se borra |
+| Escritorio, contraseña, carta y menú | Tics de tecla, dos toques cortos al tomar y dejar un papel, y los nombres del menú, uno por uno |
+| Final | Un golpe por cada contacto de la moneda y un acorde por palabra |
 
-La galería blanca solo suena si se toca algo, a propósito. Con una canción puesta se callan las notas y lo demás baja a la mitad. `SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`) y cuánto varía. Quien entra sin sonido no descarga ni `rest.mp3` ni `touch.mp3`, y este último espera a que falte poco para la galería.
+`SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`), cuánto varía y si se corta al cambiar de sala (`here`). `play` lanza uno, `follow` sostiene un tono mientras algo se mueve y `scatter` reparte losas. La galería blanca solo suena si se toca algo. Con una canción puesta se callan las notas largas y lo demás baja a la mitad. Quien entra sin sonido no descarga ni `rest.mp3` ni `touch.mp3`, y este último espera a que falte poco para la galería.
 
-Fuentes, todas CC0: [VCSL](https://github.com/sgossner/VCSL) de Versilian Studios, los paquetes de [Ben Burnes](https://abstractionmusic.com), [Kenney](https://kenney.nl) y los de rubberduck en OpenGameArt.
+Los sonidos están hechos para esta página, no hay grabaciones de nadie.
 
 ## El bot
 La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen.
