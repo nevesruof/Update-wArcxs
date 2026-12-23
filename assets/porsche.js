@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=26";
 
 export const LENGTH = 4.57;
 export const PROFILE = { pos: [7.8, 0.92, 0.15], look: [0, 0.7, 0.05], fov: 31 };

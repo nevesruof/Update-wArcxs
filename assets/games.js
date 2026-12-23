@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { COVER, Path, V3, aim, band, clamp, crossing, cue, ease, ease2, mirrorFloor, mix, NOISE, scatter, shape, tall, wordTexture } from "./kit.js?v=25";
-import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=25";
-import { FRAME, R } from "./hall.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { COVER, Path, V3, aim, band, clamp, crossing, cue, ease, ease2, mirrorFloor, mix, NOISE, scatter, shape, tall, wordTexture } from "./kit.js?v=26";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=26";
+import { FRAME, R } from "./hall.js?v=26";
 
 // mido la seccion con estos numeros y index.html repite la cuenta, si cambio uno cambio el otro
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;

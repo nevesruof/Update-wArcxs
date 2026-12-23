@@ -1,15 +1,15 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, NOISE, rbox, tall, view as frame } from "./kit.js?v=25";
-import { createThings } from "./things.js?v=25";
-import { AT, createLock } from "./lock.js?v=25";
-import { CMD, createLinks, K as INNER } from "./portal.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, note, rbox, tall, view as frame, walnut } from "./kit.js?v=26";
+import { createThings } from "./things.js?v=26";
+import { AT, createLock } from "./lock.js?v=26";
+import { CMD, createLinks, K as INNER } from "./portal.js?v=26";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
 const WING = { w: 0.257, gap: 0.03, yaw: 0.26 };
 const FRAMES = [[0, 441 / 2701], [449 / 2701, 1803 / 2701], [2260 / 2701, 441 / 2701]];
 const REST = [-0.98649, 0.16380, 0.00000, 0.00000, 0.02836, 0.17077, 0.98490, 0.00471, 0.16133, 0.97160, -0.17311, -0.00000, 0, 0, 0, 1], PIN = { size: 0.028002, x: 0.001108, z: 0.007766 };
-const LAMP = 5;
+const LAMP = 5, LINKS = 7.9 / 7;
 const INK = "#15130f";
 
 const image = (url) => new Promise((resolve) => {
@@ -165,7 +165,21 @@ function seal(markGeometry) {
 }
 
 
-export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, prepare }) {
+// altura del sol a partir de la hora y del lugar, asi no le pregunto nada a nadie
+const CITY = [19.43, -99.13], RAD = Math.PI / 180;
+function sunHeight(now = Date.now()) {
+  const d = now / 86400000 - 10957.5, g = (357.529 + 0.98560028 * d) * RAD, l = (280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * RAD, tilt = 23.439 * RAD;
+  const lean = Math.asin(Math.sin(tilt) * Math.sin(l)), turn = ((18.697374558 + 24.06570982441908 * d) * 15 + CITY[1]) * RAD - Math.atan2(Math.cos(tilt) * Math.sin(l), Math.cos(l));
+  return Math.asin(Math.sin(CITY[0] * RAD) * Math.sin(lean) + Math.cos(CITY[0] * RAD) * Math.cos(lean) * Math.cos(turn)) / RAD;
+}
+const SKY = [[-14, 0.5, 0.6, 1, 0.3], [-5, 0.5, 0.52, 0.95, 0.42], [-1, 1, 0.5, 0.42, 0.6], [5, 1, 0.58, 0.28, 1.25], [16, 1, 0.84, 0.64, 1.15], [38, 0.98, 0.97, 0.95, 1.05]];
+function skyAt(height) {
+  const i = clamp(SKY.findIndex(([h]) => h > height), 1, SKY.length - 1), at = height > SKY.at(-1)[0] ? SKY.length - 1 : i, a = SKY[at - 1], b = SKY[at], k = band(height, a[0], b[0]);
+  return a.slice(1).map((v, n) => mix(v, b[n + 1], k));
+}
+const PRESENT = { online: 1, "do not disturb": 1, idle: 0.46, offline: 0 };
+
+export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, prepare, seam }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 40);
   const post = { bloom: 0.22, k: 0.03, ca: 0.3, vig: 0.75, grain: 0.028, fade: 0 };
@@ -176,31 +190,13 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   lightCard(env, 5, 2.2, [0, 1.6, -5], 2.6, [0.72, 0.84, 1]);
   lightCard(env, 0.4, 7, [5.4, 1, 3], 1.6, [1, 0.86, 0.7]);
   const envMap = bakeEnv(renderer, env);
+  env.children.find((o) => o.position.x === -3.4).visible = false;
+  const envDark = bakeEnv(renderer, env);
   scene.environment = envMap;
   scene.environmentIntensity = 0.4;
 
   const inner = createLinks({ lite, calm });
-  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
-  wood.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix*vec4(position, 1.0)).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vAt;\n${NOISE}`)
-      .replace("#include <color_fragment>", `
-        float board = floor((vAt.z + 3.0)/0.235), off = hash21(vec2(board, 4.0))*40.0;
-        float along = vAt.x + off, across = vAt.z + vAt.y;
-        float bow = (fbm(vec2(along*1.3, across*4.0 + off)) - 0.5)*0.16 + (vnoise(vec2(along*5.0, across*12.0)) - 0.5)*0.012;
-        float rings = (across + bow)*46.0, year = fract(rings);
-        float late = smoothstep(0.0, 0.72, year)*smoothstep(1.0, 0.9, year);
-        float fibre = vnoise(vec2(along*9.0, (across + bow*0.7)*620.0)), fleck = vnoise(vec2(along*60.0, across*900.0));
-        float pore = smoothstep(0.7, 0.86, vnoise(vec2(along*34.0, (across + bow*0.5)*1150.0)));
-        float wide = clamp(length(fwidth(vAt.xz))*420.0 - 0.35, 0.0, 1.0);
-        vec3 base = mix(vec3(0.155, 0.083, 0.041), vec3(0.06, 0.029, 0.014), late*0.62 + 0.2*fbm(vec2(along*2.0, across*9.0)));
-        base *= 0.84 + 0.22*mix(fibre, 0.5, wide) + 0.1*mix(fleck, 0.5, wide);
-        base *= (0.78 + 0.44*hash21(vec2(board, 9.0)))*(1.0 - 0.5*mix(pore, 0.12, wide));
-        float gap = abs(fract((vAt.z + 3.0)/0.235) - 0.5);
-        diffuseColor.rgb = base*(1.0 - 0.8*smoothstep(0.4955, 0.4985, gap));`)
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness + 0.2*pore + 0.08*late;");
-  };
-  const table = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 2.12), wood);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.05, 2.12), walnut());
   table.position.set(0, -0.025, 0.24);
   table.receiveShadow = true;
   scene.add(table);
@@ -239,7 +235,41 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   over.position.set(0.6, 2, 1);
   const strip = new THREE.PointLight(0xff5a1f, 0.55, 2.2, 1.6);
   strip.position.set(0, SCREEN.y + 0.02, SCREEN.z - 0.24);
-  scene.add(lamp, lamp.target, glare, over, strip);
+  const panes = canvasTexture(256, 256, (g) => {
+    g.fillStyle = "#000"; g.fillRect(0, 0, 256, 256);
+    for (let i = 5; i >= 0; i--) for (let x = 0; x < 3; x++) for (let y = 0; y < 4; y++) { g.fillStyle = `rgba(255, 255, 255, ${[1, 0.6, 0.42, 0.3, 0.2, 0.1][i]})`; g.fillRect(62 + x * 46 - i, 38 + y * 47 - i, 34 + i * 2, 37 + i * 2); }
+  });
+  const sill = new THREE.SpotLight(0xffffff, 0, 9, 0.29, 0.25, 0);
+  sill.map = panes; sill.position.set(-2.1, 2.3, 2.5); sill.target.position.set(0.1, 0.05, -0.02);
+  scene.add(lamp, lamp.target, glare, over, strip, sill, sill.target);
+  const home = { on: 0.3, want: 0.3, asked: "", sky: null, now: null, out: 0 };
+  function presence(status) {
+    if (status === home.asked) return;
+    const was = home.asked;
+    home.asked = status;
+    home.want = PRESENT[status] ?? 0.3;
+    if (!was) home.on = home.want;
+    else if (phase.seg === "desk" && phase.p > 0.05 && (was === "offline" || status === "offline")) cue("switch", { pan: -0.5 });
+  }
+  function daylight(dt) {
+    home.sky ||= skyAt(sunHeight());
+    home.now ||= [...home.sky];
+    home.now.forEach((v, i) => { home.now[i] += (home.sky[i] - v) * Math.min(1, dt * 0.8); });
+    home.on += (home.want - home.on) * Math.min(1, dt * 1.6);
+  }
+  function illuminate(drop_, dt) {
+    daylight(dt);
+    const here = home.on * (1 - home.out), [red, green, blue, power] = home.now, alone = 1 - home.on, open = 1 - home.out;
+    lamp.intensity = LAMP * mix(0.7, 1, drop_) * mix(here, Math.max(here, 0.86), 1 - drop_);
+    lamp.color.setRGB(1, 0.651 * mix(0.8, 1, home.on), 0.352 * mix(0.55, 1, home.on));
+    bulb.material.color.setRGB(9 * here + 0.03, 6.2 * here + 0.03, 3.4 * here + 0.03);
+    sill.color.setRGB(red, green, blue);
+    sill.intensity = power * mix(1.5, 3.4, alone) * drop_ * open;
+    over.color.setRGB(mix(1, red, drop_), mix(0.768, green, drop_), mix(0.539, blue, drop_));
+    over.intensity = mix(1.9, 0.12 + 0.3 * power + 0.16 * alone, drop_) * open;
+    scene.environment = home.on > 0.24 || drop_ < 0.5 ? envMap : envDark;
+    scene.environmentIntensity = (0.4 + 0.12 * (power - 0.3) * drop_) * mix(0.25, 1, open);
+  }
 
   const screenRig = new THREE.Group();
   scene.add(screenRig);
@@ -404,6 +434,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
   let asked = 0;
   async function setDesk(data) {
     const { avatar, decor, captures } = data;
+    presence(data.status || "");
     if (changed("uses", data.uses)) drawn.uses.userData.redraw(data);
     if (changed("mood", data.custom)) drawn.mood.userData.redraw(data);
     if (changed("envelope", data.letter)) drawn.envelope.userData.redraw(data);
@@ -480,10 +511,9 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     hand.p.at.x = clamp(hit.x + hand.x, -1.2, 1.2); hand.p.at.z = clamp(hit.z + hand.z, 0, 1.1);
     hand.p.dx = hand.p.at.x - bx; hand.p.dz = hand.p.at.z - bz;
   }
-  function drop() { if (hand) { hand.p.held = 0; hand = null; restless = true; cue("lay"); } }
+  function drop() { if (hand) { hand.p.held = 0; hand = null; restless = true; cue("lay"); note("paper moved"); } }
   function click(x, y) {
-    if (phase.inside) return;
-    if (phase.seg === "links" && phase.p > AT.lift[0]) return;
+    if (phase.inside || phase.seg === "end" || (phase.seg === "links" && phase.p > AT.lift[0])) return;
     if (things.click(x, y)) return;
     const p = pick(x, y);
     const page = '.room-fallback a[href="/now"]', to = { envelope: "#letterOpen", note: '#rooms a[href="#skell"]', plan: '#rooms a[href="#garage"]', floppy: page, tag: page, listing: '#links a[href*="github"]', uses: '.room-fallback a[href="/uses"]', photo: "#links a" }[p?.name];
@@ -528,6 +558,7 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     if (forward && lastQ < AT.fly[0] + 0.03 && q >= AT.fly[0] + 0.03) cue("arrive");
     lastQ = q;
     lock.update(q, t, dt, calm);
+    lock.uniforms.uAfter.value = 0; strip.intensity = 0.55;
     sinkKeys(dt);
     type(CMD.slice(0, Math.floor(band(q, ...AT.command) * CMD.length + 1e-4)), forward);
     const seat = SEAT(), login = LOGIN(), fin = inner.final, open = lock.uniforms.uOpen.value;
@@ -567,12 +598,50 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
     lock.uniforms.tPortal.value = inner.rt.texture;
   }
 
+  const CUT = 0.4, seat = () => (narrow ? 2.5 : 2.05), spot = V3();
+  function retreat(p, t, dt, pointer) {
+    const fin = inner.final, back = p < 0.17 ? mix(1, AT.fly[0], ease(p / 0.17)) : mix(AT.fly[0], AT.cross, ease(band(p, 0.17, 0.27))), inside = calm ? p < 0.2 : p < 0.27;
+    const far_ = ease(band(p, 0.3, 0.56)), dark = ease(band(p, 0.4, 0.58)), stage = { open: 1, reveal: 0, space: 1, here: 0, t, dt };
+    home.out = ease(band(p, 0.46, 0.56));
+    illuminate(1, dt);
+    if (lastQ >= 0) { lastQ = -1; lock.leave(); }
+    type(CMD, false);
+    if (inside) {
+      stage.reveal = calm ? 1 : band(back, AT.fly[0], AT.fly[0] + 0.115); stage.here = calm ? 1 : eyeInside(inner.camera, inFront(CLOSE).applyMatrix4(toInner), fin, back, pointer);
+      if (calm) { const c = inner.camera; c.position.copy(fin.pos); c.fov = fin.fov; c.updateProjectionMatrix(); c.lookAt(fin.look); }
+      inner.pose(stage);
+      Object.assign(post, { bloom: mix(0.26, 0.55, ease(stage.here)), k: 0, ca: 0.4, fade: calm ? sm(band(p, 0.1, 0.2)) : 0, vig: 0.9 });
+    } else {
+      const u = lock.uniforms, drift = calm ? 1 : Math.pow(band(p, 0.27, 0.58), 1.7), shut = calm ? CUT : mix(1, CUT, ease(band(p, 0.27, 0.53))), rise = 0.0454 * ease(band(p, 0.3, 0.5));
+      u.uOpen.value = shut; u.uAfter.value = dark;
+      aim(camera, { pos: inFront(mix(CLOSE, seat(), ease(drift)), rise + 0.2 * Math.sin(Math.PI * far_)), look: V3(0, SCREEN.y + rise, SCREEN.z), fov: SEAT().fov }, pointer, 0.03 * far_ * (1 - dark));
+      mirror(); stage.open = 1; inner.pose(stage);
+      Object.assign(post, { bloom: 0.3, k: 0.03 * far_, ca: mix(1.1, 0.3, far_), fade: calm ? sm(1 - band(p, 0.2, 0.3)) : 0, vig: 0.75 });
+    }
+    lock.uniforms.uMix.value = 0;
+    light(1 - band(p, 0.36, 0.56), 0, t, pointer);
+    glare.intensity *= 1 - dark; strip.intensity = 0.55 * (1 - dark);
+    view = inside ? inner : { scene, camera };
+    Object.assign(phase, { seg: "end", p, inside, here: 0 });
+    if (inside) return;
+    camera.updateMatrixWorld();
+    const size = 0.05 + 4.6 * Math.pow(CUT, 2.7), away_ = seat();
+    spot.set(0, SCREEN.y + 0.0454, SCREEN.z).project(camera);
+    Object.assign(seam, { x: spot.x, y: spot.y, h: (1.9 * size * SCREEN.h) / (2 * away_ * Math.tan((SEAT().fov * Math.PI) / 360)) });
+    const prev = renderer.getRenderTarget();
+    renderer.setRenderTarget(inner.rt);
+    inner.scene.updateMatrixWorld();
+    renderer.render(inner.scene, inner.camera);
+    renderer.setRenderTarget(prev);
+    lock.uniforms.tPortal.value = inner.rt.texture;
+  }
+
   const nav = document.getElementById("diveLinks");
   let placed = "";
   function placeLinks() {
-    html.classList.toggle("links-ready", phase.inside && phase.here > 0.97);
+    html.classList.toggle("links-ready", phase.seg === "links" && phase.inside && phase.here > 0.97);
     if (!nav) return;
-    if (!phase.inside || phase.here < 0.6) { if (placed) { placed = ""; nav.classList.remove("placed"); } return; }
+    if (phase.seg !== "links" || !phase.inside || phase.here < 0.6) { if (placed) { placed = ""; nav.classList.remove("placed"); } return; }
     const boxes = inner.rects(frame.w, frame.h), key = boxes.map((b) => `${b.x | 0},${b.y | 0},${b.w | 0},${b.h | 0}`).join(";");
     if (key === placed) return;
     placed = key;
@@ -594,10 +663,12 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
 
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
-    if (seg === "links") dive(p, t, dt, pointer);
+    if (seg === "end") retreat(p, t, dt, pointer);
+    else if (seg === "links") { home.out = 0; illuminate(1, dt); dive(Math.min(1, p * LINKS), t, dt, pointer); }
     else {
       const q = Math.max(0, p);
       if (lastQ >= 0) { lastQ = -1; type("", false); lock.leave(); }
+      lock.uniforms.uAfter.value = 0; strip.intensity = 0.55;
       aim(camera, path.at(q), pointer, 0.045 * hump3(q));
       light(calm ? 1 : band(q, 0.66, 0.95), 0, t, pointer);
       view = { scene, camera };
@@ -606,13 +677,13 @@ export function createDesk({ renderer, coarse, lite, calm, blank, markGeometry, 
       const drop_ = ease2(band(q, 0.03, 0.17));
       sleeve.yaw = spotOf("sleeve")[2] * drop_;
       disc.position.x = -0.196 * drop_; disc.rotation.y = drop_ * 2.2;
-      lamp.intensity = LAMP * mix(0.7, 1, drop_);
-      over.intensity = mix(1.9, 0.34, drop_);
+      home.out = 0;
+      illuminate(drop_, dt);
     }
     placeLinks();
     if (phase.inside) return;
-    things.update(t, dt, phase.seg === "links" ? glare.intensity * (1 - lock.uniforms.uLift.value) : glare.intensity, camera.position.z > 0.55 || phase.p > 0.7);
-    if (minute() !== shown) { shown = minute(); lock.tick(); things.tick(); }
+    things.update(t, dt, phase.seg !== "desk" ? glare.intensity * (1 - lock.uniforms.uLift.value) : glare.intensity, camera.position.z > 0.55 || phase.p > 0.7);
+    if (minute() !== shown) { shown = minute(); lock.tick(); things.tick(); home.sky = skyAt(sunHeight()); }
     if (!restless && !hand && !lamp.shadow.needsUpdate && sleeve.yaw === sleeve.group.rotation.y) return;
     restless = false;
     const under = [...things.solids];

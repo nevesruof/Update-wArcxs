@@ -10,22 +10,25 @@ Cada sala se abre desde un objeto de la anterior.
 | `kv` | El emblema de cromo flota sobre un espejo de agua; al entrar cae, y la onda cruza el suelo, trepa la pared y la enciende. Detrás salen del agua la T, la K y la E, cortadas del mismo metal: el emblema es la A. Tocar el agua o la pared lanza otra onda | Las letras vuelven al agua y el emblema cae otra vez |
 | `skell` | La misma pared da la vuelta por piezas y se convierte en el mundo de cada captura, con SKELL en el cielo detrás de los árboles y el emblema saliendo del agua: cromo oscuro en la primera, vidrio en la segunda. Las capturas se pueden abrir enteras | El emblema se estrella contra la pared y queda hundido en ella, hecho de los mismos bloques |
 | `games` | Los bloques de esa pared vuelan por delante, se dan la vuelta y forman la pantalla del primer juego, en una carretera a oscuras. Cada juego proyecta su imagen hacia atrás y lleva su nombre pintado en el suelo | El último cristal gira hasta quedar de canto: es una puerta entreabierta |
-| `objects` | Galería blanca con cinco objetos: PS2, disco duro abierto, volante del 911, Huracán y 911. Se giran arrastrando | El 911 a escala 1:18 se queda a oscuras |
-| `garage` | El mismo 911 a tamaño real: contorno, faros, túnel, despiece y salida entre pórticos de hormigón | El coche se va y la estela de su luz trasera, vista de canto, es la línea por la que entra la música |
+| `objects` | Galería blanca: la PS2 y el disco duro abierto. Se giran arrastrando y cada uno responde al tocarlo | Se apaga la galería sobre el plato del disco |
+| `evidence` | El mismo disco, ahora sobre el escritorio y bajo la lámpara. El brazo va a tres pistas y de cada una se levanta lo que guarda: prefetch, journal e historial USB, con el rastro de la propia visita. Se gira con el dedo; una línea del journal se borra manteniéndola, y borrarla deja otra | La cámara entra por el agujero del plato |
+| `shelf` | La otra mitad de la galería: volante del 911, Huracán y 911 | El 911 a escala 1:18 se queda a oscuras |
+| `garage` | El mismo 911 a tamaño real: contorno, faros, túnel, despiece y salida entre pórticos de hormigón. Desarmado, cada pieza se toca: dice su nombre, se mueve como lo que es y da su nota | El coche se va y la estela de su luz trasera, vista de canto, es la línea por la que entra la música |
 | `listening` | La funda del disco, tan alta como la pantalla, de pie sobre el agua de `kv`; la pared toma el color de la portada y el disco asoma por arriba, girando si suena algo. Al terminar cada canción la funda cae al agua y detrás está la siguiente | La última funda es la que está sobre el escritorio |
-| `desk` | Escritorio con lo de Take: un plano del 911, la hoja donde salió el emblema de Skell, el disquete de ForgeLauncher, una etiqueta de evidencia por los screenshares y un listado impreso con el código de esta página; además uses, foto y estado de Discord, capturas, carta, vinilo y cuaderno. Los papeles se arrastran y se apilan. Un asistente con la hora de la ciudad y la canción, y un tablero de paletas que va pasando la canción, el juego y lo que hay en construcción. En las tres pantallas, el 911 en blanco | La cámara se sienta frente al monitor, que está bloqueado |
-| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro hay una terminal flotando, y de ella salen volando los enlaces hasta quedar uno debajo de otro | |
+| `desk` | Escritorio con lo de Take: un plano del 911, la hoja donde salió el emblema de Skell, el disquete de ForgeLauncher, una etiqueta de evidencia por los screenshares y un listado impreso con el código de esta página; además uses, foto y estado de Discord, capturas, carta, vinilo y cuaderno. Los papeles se arrastran y se apilan. Un asistente con la hora de la ciudad y la canción, y un tablero de paletas que va pasando la canción, el juego y lo que hay en construcción. En las tres pantallas, el 911 en blanco. La lámpara está encendida si Take está conectado en Discord, y por la ventana entra la luz que hay a esa hora en la Ciudad de México | La cámara se sienta frente al monitor, que está bloqueado |
+| `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro hay una terminal flotando, y de ella salen volando los enlaces hasta quedar uno debajo de otro | La cámara vuelve a salir por el emblema |
+| `end` | El vidrio se cierra, se apagan las pantallas y la lámpara, y lo último encendido es el emblema, que baja despacio al agua de `kv`. La onda que en la entrada encendía la pared aquí se lleva la luz | De vuelta a la superficie |
 
 ## Archivos
 - `index.html`: HTML, CSS, datos en vivo (Discord, Stats.fm, juegos, letras, reproductor), sonido y scroll. `profile` tiene los textos; `captionRange` y `data-h` controlan cuándo aparece cada texto y cuánto mide cada sección. `standAt` es el punto de cada sala al que lleva el menú.
 - `assets/stage.js`: el director. Decide qué sala se ve en cada punto del scroll, mezcla dos cuando hay transición (`plan`) y aplica bloom, lente y color. `peek` pone otra sala en el cuadro del menú sin mover la página.
-- `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `garage.js`, `desk.js`: una sala por archivo. Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`.
+- `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `evidence.js`, `garage.js`, `desk.js`: una sala por archivo (`shelf` sale de `objects.js` y `end`, de `desk.js` y `hall.js`). Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`.
 - `assets/cut.js`: convierte los trazos de `index.html` (emblema y letras) en las piezas de cromo. El encabezado y el 3D salen del mismo dibujo.
 - `assets/things.js`: los objetos del escritorio, el asistente y el tablero. `LEFT` dice dónde está cada cosa, en ancho y en vertical.
 - `assets/blocks.js`: la pared de bloques. Es la misma malla al final de Skell y al principio de los juegos, por eso el corte no se nota.
 - `assets/music.js`: la funda, el disco y las caídas al agua. Los tamaños se miden igual que en `index.html`.
 - `assets/winter.js`, `assets/winter/`: el gorro y la nieve. Ver «Edición de invierno».
-- `assets/sound/`: los sonidos, en dos archivos. Ver «Sonido».
+- `assets/sound/`: los sonidos, en tres archivos. Ver «Sonido».
 - `assets/letter/paper.webp`: el papel de la carta, con los dobleces, el borde rasgado y el emblema en seco.
 - `assets/skell.bin`: el volumen del emblema de Skell. `assets/skell/world-*.webp` son las dos capturas sin el emblema, ampliadas, y `depth-*.webp` su profundidad y su cielo.
 - `assets/porsche.js`: carga del 911 y el encuadre que comparten la galería y el garage.
@@ -47,6 +50,14 @@ node scripts/vendor.mjs
 
 - `api/` y `lib/`: funciones de Vercel. `api/image.js` es necesario para usar imágenes externas como texturas.
 
+## Lo que se toca
+- Galería (`steps` y `taps` en `objects.js`): la PS2 abre la bandeja, con un disco de Take dentro; en el disco duro el brazo va a donde se toca; el volante enciende sus botones y después cada uno se puede pulsar; el Huracán es de fricción; el 911 responde como con la llave. La primera vez que un objeto queda en pantalla hace un amago de su gesto, y esa es toda la instrucción.
+- 911 desarmado (`NAMES` y `swing` en `garage.js`): nombre, sonido, nota y movimiento de cada pieza.
+- Rastro (`trail` en `index.html`): salas abiertas, gestos y entradas usadas, con su hora. Vive en `localStorage`, no se envía a ningún sitio y no guarda nada más. `trail.note("…")` escribe una línea.
+
+## Presencia y hora
+El estado llega con los mismos datos de Discord que ya usa la portada; no hay peticiones nuevas. Conectado o en no molestar, lámpara encendida; ausente, a media luz; desconectado, apagada. Si no hay dato queda tenue y no se afirma nada. La luz de la ventana sale de la altura del sol, que `sunHeight` (en `desk.js`) calcula con la hora y las coordenadas de la ciudad, y se revisa una vez por minuto.
+
 ## Edición de invierno
 Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro se despega de la T grande y vuela hasta el logo del encabezado; al subir hace el camino de vuelta. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
 
@@ -62,8 +73,11 @@ Todo sale de grabaciones reales y de cinco materiales: cromo (vibráfono tocado 
 | El 911 desarmado | Un tambor de freno con arco que suena mientras las piezas se mueven |
 | Escritorio y carta | Papel, tablero (solo la primera vez o al tocarlo) y teclas de la contraseña |
 | Menú y capturas | Dos notas que suben al abrir y bajan al cerrar |
+| Objetos y disco | Lo que hace cada mecanismo: la bandeja, el brazo que busca, los botones, la cuerda |
+| Piezas del 911 | Una nota del acorde por pieza, con el material de cada una: tambor de freno para los frenos, copa para los vidrios y las luces, campana para las ruedas, vibráfono para puertas, alerón, volante y asiento, gong para la carrocería y el chasis |
+| Final | El re más grave y una gota |
 
-La galería blanca no suena, a propósito. Con una canción puesta se callan las notas y lo demás baja a la mitad. `SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`) y cuánto varía. Quien entra sin sonido no descarga `rest.mp3`.
+La galería blanca solo suena si se toca algo, a propósito. Con una canción puesta se callan las notas y lo demás baja a la mitad. `SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`) y cuánto varía. Quien entra sin sonido no descarga ni `rest.mp3` ni `touch.mp3`, y este último espera a que falte poco para la galería.
 
 Fuentes, todas CC0: [VCSL](https://github.com/sgossner/VCSL) de Versilian Studios, los paquetes de [Ben Burnes](https://abstractionmusic.com), [Kenney](https://kenney.nl) y los de rubberduck en OpenGameArt.
 

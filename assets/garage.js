@@ -1,8 +1,9 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { Path, V3, aim, band, bakeEnv, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, NOISE } from "./kit.js?v=25";
-import { loadPorsche, PROFILE } from "./porsche.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { Path, V3, aim, band, bakeEnv, clamp, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, note, NOISE, view as frame } from "./kit.js?v=26";
+import { loadPorsche, PROFILE } from "./porsche.js?v=26";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
+const TALL = 10.8, HOLD = [0.66 * 8.2, 0.765 * 8.2 + TALL - 8.2];
 const FIRST = 9, GAP = 5.6, FRAMES = 6, EXIT = 44, DOOR = [6.7, 6.3];
 
 const LIGHTS = `
@@ -46,7 +47,12 @@ const INJECT = `
     float over = uCross*0.5 + uLong*0.9 + uStrip.y*0.7*exp(-pow((vRoom.z - uStrip.x)/0.8, 2.0));
     lit += diffuseColor.rgb*over*pow(max(rn.y*0.5 + 0.5, 0.0), 2.0)*0.3*(1.0 - metalnessFactor*0.6);
     lit += uFill*(min(diffuseColor.rgb*1.5 + 0.014, vec3(0.26))*(0.25 + 0.75*nv)*(0.45 + 0.55*max(rn.y*0.6 + 0.5, 0.0)) + vec3(0.72, 0.84, 1.0)*pow(1.0 - nv, 3.0)*0.15);
-    outgoingLight += lit*warm/max(diffuseColor.a, 0.35);
+    if (uHit > 0.001) {
+      float soft = 0.05 + rough*0.5, side = dot(rr, normalize(vec3(-0.72, 0.52, 0.46))), pass_ = dot(rr, normalize(vec3(-0.5, 0.35, 0.8))) + 1.3 - uAge*2.6;
+      float box_ = smoothstep(0.62 - soft, 0.8 + soft, side), beam = exp(-pow(pass_/(0.07 + rough*0.22), 2.0));
+      lit += uHit*(f0*(box_*1.5 + beam*3.4) + (1.0 - f0)*edge*box_*1.2 + diffuseColor.rgb*(0.035 + 0.1*max(dot(rn, normalize(vec3(-0.72, 0.52, 0.46))), 0.0)) + vec3(1.0, 0.95, 0.88)*(pow(1.0 - nv, 3.2)*0.36 + box_*0.012 + beam*0.02));
+    }
+    outgoingLight += lit*warm/max(diffuseColor.a, 0.35) + vec3(1.0, 0.16, 0.025)*uHot;
   }`;
 
 const PARTS = {
@@ -64,6 +70,14 @@ const APART = {
   brake0: [0.55, 0, 0.16, 0.34], brake1: [0.55, 0, -0.16, 0.36], brake2: [-0.55, 0, -0.16, 0.38], brake3: [-0.55, 0, 0.16, 0.4],
   steer: [0, 0.42, 0.42, 0.42], seat: [0, 0.46, -0.1, 0.44], under: [0, -0.42, -0.15, 0.3],
 };
+const NAMES = {
+  body: ["chassis", "low", 1, [0, 0.16, 0]], shell: ["body", "low", 1.5, [0, 0.24, 0]], under: ["underbody", "low", 0.75, [0, -0.1, 0]],
+  wheel0: ["front wheel", "chime", 1.26, [0.34, 0, 0.1]], wheel1: ["rear wheel", "chime", 1, [0.34, 0, -0.1]], wheel2: ["rear wheel", "chime", 0.75, [-0.34, 0, -0.1]], wheel3: ["front wheel", "chime", 0.5, [-0.34, 0, 0.1]],
+  brake0: ["brake disc", "drum", 1.5, [0.2, 0, 0]], brake1: ["brake disc", "drum", 1.26, [0.2, 0, 0]], brake2: ["brake disc", "drum", 1, [-0.2, 0, 0]], brake3: ["brake disc", "drum", 0.75, [-0.2, 0, 0]],
+  right: ["door", "vibe", 1, [0.26, 0, 0]], left: ["door", "vibe", 0.75, [-0.26, 0, 0]], wing: ["rear wing", "vibe", 1.5, [0, 0.2, -0.16]], steer: ["steering wheel", "vibe", 1.26, [0, 0.16, 0.16]], seat: ["seat", "vibe", 0.5, [0, 0.2, 0]],
+  glass: ["windows", "glass", 1, [0, 0.22, 0]], front: ["headlights", "glass", 1.26, [0, 0.04, 0.26]], rear: ["tail lights", "glass", 0.75, [0, 0.04, -0.26]],
+};
+const HINGE = { left: [-0.78, 0, 0.62], right: [0.78, 0, 0.62], steer: [0.29, 0.68, 0.26], wing: [0, 1.1, -2], seat: [0.3, 0.4, -0.1] };
 
 export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
   const scene = new THREE.Scene();
@@ -222,12 +236,12 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
   const car = new THREE.Group();
   const groups = {}, lamps = { front: new Set(), rear: new Set() };
   let ready = false, barY = 0.92;
-  const patched = new Set();
-  const inject = (sh) => {
-    Object.assign(sh.uniforms, light);
+  const patched = new Set(), rest = { uHit: { value: 0 }, uHot: { value: 0 }, uAge: { value: 0 } };
+  function inject(sh) {
+    Object.assign(sh.uniforms, light, this.userData.own || rest);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoom;").replace("#include <fog_vertex>", "#include <fog_vertex>\nvRoom = (modelMatrix*vec4(transformed, 1.0)).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vRoom; uniform float uFill;\n${LIGHTS}`).replace("#include <opaque_fragment>", `${INJECT}\n#include <opaque_fragment>`);
-  };
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vRoom; uniform float uFill, uHit, uHot, uAge;\n${LIGHTS}`).replace("#include <opaque_fragment>", `${INJECT}\n#include <opaque_fragment>`);
+  }
   function wire(m) { if (!patched.has(m)) { patched.add(m); m.onBeforeCompile = inject; m.envMapIntensity = 0.8; } return m; }
   function cutWing(shell) {
     const g = shell.geometry, index = g.index, p = g.attributes.position, v = V3(), wing = [], rest = [];
@@ -271,6 +285,10 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     car.traverse((o) => { if (o.isMesh) { o.updateMatrix(); o.matrixAutoUpdate = false; } });
     await prepare(car, camera, scene);
     scene.add(car);
+    for (const g of Object.values(groups)) {
+      Object.assign(g.userData, { own: { uHit: { value: 0 }, uHot: { value: 0 }, uAge: { value: 0 }, uFill: { value: 0 } }, twins: new Map() });
+      g.traverse((o) => { if (o.isMesh) o.userData.plain = o.material; });
+    }
     ready = true;
   }).catch((error) => console.warn("garage", error));
 
@@ -301,13 +319,101 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     path = new Path(keys);
   }
 
+  // el material se comparte entre piezas, por eso la que toco usa una copia mientras esta encendida
+  function dress(g, on) {
+    const { own, twins } = g.userData;
+    if (g.userData.on === on) return;
+    g.userData.on = on;
+    g.traverse((o) => {
+      const plain = o.userData.plain;
+      if (!plain) return;
+      if (on && !twins.has(plain)) { const twin = plain.clone(); twin.userData = { own: { ...own, uHot: /_Disc$/.test(plain.name) ? own.uHot : rest.uHot } }; twin.onBeforeCompile = inject; twins.set(plain, twin); }
+      o.material = on ? twins.get(plain) : plain;
+    });
+  }
+  const touched = { name: "", clock: 0, met: false }, orbit = { a: 0, v: 0 };
+  const spring = (t, speed, fade) => (t < 0 ? 0 : Math.sin(t * speed) * Math.exp(-t * fade)), ajar = (t) => 0.62 * (1 - Math.exp(-t * 5)) * Math.exp(-Math.max(0, t - 1.4) * 1.6) + 0.1 * spring(t, 9, 3);
+  const swing = { left: (t) => [0, -ajar(t), 0], right: (t) => [0, ajar(t), 0], steer: (t) => [0, 0, 1.1 * spring(t, 4.4, 1.1)], wing: (t) => [0.2 * spring(t, 13, 2.6), 0, 0], seat: (t) => [0, 0.6 * spring(t, 4, 1.4), 0] };
+  const label = document.getElementById("partName"), hinge = V3(), push = V3();
+  function name(part) {
+    if (!label || label.dataset.part === part) return;
+    label.dataset.part = part;
+    const words = part ? NAMES[part][0].split(" ") : [];
+    label.setAttribute("aria-label", words.join(" "));
+    label.innerHTML = words.map((word) => `<span>${[...word].map((ch) => `<i>${ch}</i>`).join("")}</span>`).join("");
+    label.querySelectorAll("i").forEach((el, i) => el.style.setProperty("--i", i));
+  }
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function find(x, y) {
+    if (apart < 0.92 || !ready) return null;
+    for (const [dx, dy] of [[0, 0], [0, -14], [12, 8], [-12, 8]]) {
+      ray.setFromCamera(ndc.set(((x + dx) / frame.w) * 2 - 1, 1 - ((y + dy) / frame.h) * 2), camera);
+      let g = ray.intersectObject(car, true).find((hit) => !/BLUR/.test(hit.object.material.name))?.object;
+      while (g && g.parent !== car) g = g.parent;
+      if (g) return Object.keys(groups).find((k) => groups[k] === g);
+    }
+    return null;
+  }
+  function click(x, y) {
+    const part = find(x, y);
+    if (!part) return;
+    const [title, sound, rate] = NAMES[part];
+    Object.assign(touched, { name: part, met: true });
+    dress(groups[part], true);
+    groups[part].userData.at = touched.clock;
+    name(part);
+    cue(sound, { rate, pan: (x / frame.w - 0.5) * 0.9 });
+    note(`${title} touched`);
+  }
+  let seen = 0, over = null;
+  function hover(x, y) {
+    if (performance.now() - seen > 90) { seen = performance.now(); over = find(x, y); }
+    return Boolean(over);
+  }
+  function answer(t, dt) {
+    const open = apart > 0.92, near = clamp((apart - 0.92) * 12.5);
+    touched.clock = t;
+    document.documentElement.classList.toggle("apart", open);
+    if (!open && touched.name) { touched.name = ""; name(""); }
+    if (open && !touched.met) { touched.met = true; groups.wheel3.userData.at = t + 0.5; dress(groups.wheel3, true); }
+    for (const [part, g] of Object.entries(groups)) {
+      const { own, at: since } = g.userData, age = t - since, mine = part === touched.name;
+      if (!g.userData.on) continue;
+      const level = mine ? 0.75 + 0.6 * Math.exp(-age * 2.4) : touched.name ? 0 : 0.7 * hump(age, 0, 0.2, 0.3, 1.1);
+      own.uHit.value += (level - own.uHit.value) * Math.min(1, dt * (mine ? 22 : 5));
+      own.uAge.value = Math.min(3, Math.max(0, age));
+      own.uFill.value = light.uFill.value * (mine || !touched.name ? 1 : 0.42);
+      own.uHot.value = /^brake/.test(part) ? 2.6 * Math.exp(-age * 1.1) * Math.min(1, age * 9) : 0;
+      const kick = g.userData.kick = mine ? (1 - Math.exp(-age * 9) + 0.35 * spring(age, 15, 5)) * near : (g.userData.kick || 0) * Math.pow(0.02, dt);
+      g.position.add(push.set(...NAMES[part][3]).multiplyScalar(kick * (calm ? 0.4 : 1)));
+      g.rotation.set(0, 0, 0);
+      if (!calm && age >= 0 && age < 8) {
+        if (part === "under") g.position.y += 0.012 * spring(age, 90, 1.8);
+        if (swing[part]) {
+          g.rotation.set(...swing[part](age).map((v) => v * near));
+          g.position.add(hinge.set(...HINGE[part])).sub(hinge.applyEuler(g.rotation));
+        }
+        if (g.userData.hub) g.userData.hub.rotation.x += 17 * Math.exp(-age * 0.9) * dt;
+      }
+      const lit = part === "front" ? 7 * (hump(age, 0, 0.03, 0.12, 0.2) + hump(age, 0.3, 0.33, 0.9, 2.4)) : part === "rear" ? 2.4 * hump(age, 0, 0.05, 1.2, 2.6) : -1;
+      if (lit >= 0) g.userData.twins.forEach((m) => { m.emissiveIntensity = lit; });
+      if (!mine && own.uHit.value < 0.004 && age > 2.4 && Math.abs(kick) < 0.002) { dress(g, false); g.rotation.set(0, 0, 0); }
+    }
+    if (touched.name) light.uFill.value *= 0.42;
+  }
+  function spin(dx) { if (apart > 0.92) { orbit.a -= dx * 3; orbit.v = clamp(dx * -1.2, -0.07, 0.07); } }
+
   let speed = 0, apart = 0, awake = 0;
   const step = crossing();
   const at = V3();
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
-    const q = Math.max(0, p);
-    aim(camera, path.at(q), pointer, 0.16 * (1 - band(q, 0.9, 0.96)));
+    const u = Math.max(0, p) * TALL, q = u < HOLD[0] ? u / 8.2 : u < HOLD[1] ? 0.66 + ((u - HOLD[0]) / (HOLD[1] - HOLD[0])) * 0.105 : (u - TALL + 8.2) / 8.2;
+    const free = hump(q, 0.65, 0.668, 0.76, 0.775), v = path.at(q);
+    orbit.a += orbit.v; orbit.v *= Math.pow(0.93, dt * 60);
+    if (!free) orbit.a = orbit.v = 0; else if (free < 1) orbit.a = Math.atan2(Math.sin(orbit.a), Math.cos(orbit.a));
+    if (orbit.a) { const a = orbit.a * ease(free), x = v.pos.x, z = v.pos.z; v.pos.x = x * Math.cos(a) + z * Math.sin(a); v.pos.z = z * Math.cos(a) - x * Math.sin(a); }
+    aim(camera, v, pointer, 0.16 * (1 - band(q, 0.9, 0.96)));
 
     const cruise = hump(q, 0.3, 0.4, 0.5, 0.565);
     speed += ((calm ? 0 : cruise * 15) - speed) * Math.min(1, dt * 3.2);
@@ -371,8 +477,10 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       g.userData.hub.rotation.x = go ? go / 0.35 : (g.userData.hub.rotation.x + (speed * dt) / 0.35) % (Math.PI * 2);
       g.userData.blur.forEach((m) => { m.visible = speed > 6 || go > 4; });
     }
+    groups.body?.position.set(0, 0, 0);
+    if (ready) answer(t, dt);
 
-    step.move(p + 1);
+    step.move((p < 0 ? p : q) + 1);
     if (step.up(1.263)) cue("lamp");
     if (step.up(1.826)) cue("shut");
     if (step.up(1.905)) cue("leave");
@@ -387,5 +495,5 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     floor.userData.resize(w, h, dpr);
     plot();
   }
-  return { scene, camera, post, update, resize, doorAt, get ready() { return ready; } };
+  return { scene, camera, post, update, resize, doorAt, spin, click, hover, get ready() { return ready; } };
 }

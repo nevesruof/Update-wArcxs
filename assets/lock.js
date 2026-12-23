@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=26";
 
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,
@@ -74,7 +74,7 @@ export function createLock({ aspect, frame, lights, blank, press }) {
   const u = {
     tKey: lights[0], tRim: lights[1], tCar: lights[2], tShape: shape, tWall: { value: wall }, tWords: { value: words }, tFace: { value: portrait }, tMark: { value: markField() }, tPortal: { value: null },
     uLit: { value: new THREE.Vector3() }, uFrame: { value: new THREE.Vector2(...frame) }, uRes: { value: new THREE.Vector2(1, 1) }, uMix: { value: 0 },
-    uLift: { value: 0 }, uFace: { value: 0 }, uWords: { value: 0 }, uField: { value: 0 }, uSend: { value: 0 }, uOpen: { value: 0 }, uCaret: { value: 0 }, uDot: { value: new Array(MOST).fill(0) }, uTime: { value: 0 }, uFlash: { value: 0 },
+    uLift: { value: 0 }, uFace: { value: 0 }, uWords: { value: 0 }, uField: { value: 0 }, uSend: { value: 0 }, uOpen: { value: 0 }, uCaret: { value: 0 }, uDot: { value: new Array(MOST).fill(0) }, uTime: { value: 0 }, uFlash: { value: 0 }, uAfter: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms: u,
@@ -83,7 +83,7 @@ export function createLock({ aspect, frame, lights, blank, press }) {
       void main(){ vUv = uv; vRay = position - (inverse(modelMatrix)*vec4(cameraPosition, 1.0)).xyz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.0); }`,
     fragmentShader: `
       uniform sampler2D tKey, tRim, tCar, tShape, tWall, tWords, tFace, tMark, tPortal; uniform vec3 uLit; uniform vec2 uFrame, uRes;
-      uniform float uMix, uLift, uFace, uWords, uField, uSend, uOpen, uCaret, uTime, uFlash, uDot[${MOST}]; varying vec2 vUv; varying vec3 vRay;
+      uniform float uMix, uAfter, uLift, uFace, uWords, uField, uSend, uOpen, uCaret, uTime, uFlash, uDot[${MOST}]; varying vec2 vUv; varying vec3 vRay;
       const float ASPECT = ${aspect.toFixed(4)}; const vec2 FACE = vec2(0.0, ${FACE.y.toFixed(3)}), WORDS = vec2(${WORDS.w.toFixed(4)}, ${WORDS.h.toFixed(4)}); const float HALF = ${LINE.half.toFixed(4)}, STEP = ${LINE.step.toFixed(4)}, LINE = ${LINE.y.toFixed(4)}, FIRST = ${(-LINE.half + 0.014).toFixed(4)}, TYPED = ${(LINE.y + 0.034).toFixed(4)};
       vec2 slope;
       vec3 photo(vec2 s, float blur){
@@ -151,6 +151,7 @@ export function createLock({ aspect, frame, lights, blank, press }) {
             bool wall = a < 0.999;
             if (wall) for (int i = 0; i < 5; i++) { float k = (a + t)*0.5; if (field((s + slope*DEEP*k - mid)/size)*size - fat > 0.0) t = k; else a = k; }
             col = wall ? vec3(0.97, 0.985, 1.0)*edge*mix(1.0, 0.1, sqrt(t)) : texture2D(tPortal, gl_FragCoord.xy/uRes).rgb;
+            if (uAfter > 0.0) { float sheen = 0.5 + 0.5*sin(d/size*9.0 + faces*2.2 + s.y*7.0); col = mix(col, vec3(1.0, 0.985, 0.96)*(0.05 + 0.5*sheen*sheen + 0.5*exp(d/size*22.0)), uAfter); }
           } else {
             float near_ = exp(-d*9.0);
             col = screen(s + n*near_*0.04*lit)*(1.0 - 0.7*near_*lit) + vec3(1.0, 0.985, 0.95)*exp(-d*26.0)*0.16*lit;

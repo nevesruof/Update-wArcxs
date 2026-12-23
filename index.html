@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=25">
-<link rel="modulepreload" href="/assets/kit.js?v=25">
-<link rel="modulepreload" href="/assets/hall.js?v=25">
-<link rel="modulepreload" href="/assets/cut.js?v=25">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=25">
+<link rel="modulepreload" href="/assets/stage.js?v=26">
+<link rel="modulepreload" href="/assets/kit.js?v=26">
+<link rel="modulepreload" href="/assets/hall.js?v=26">
+<link rel="modulepreload" href="/assets/cut.js?v=26">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=26">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -44,8 +44,9 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { background: #000; color: var(--ink); font-family: var(--text); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-html[data-room="objects"] .bar, html[data-room="objects"] .rooms, html[data-room="desk"] .bar, html[data-room="listening"] .bar { color: #f0efec; mix-blend-mode: difference; }
-html[data-room="objects"] { --ink: #0c0c0d; --dim: rgba(12, 12, 13, 0.62); --line: rgba(12, 12, 13, 0.4); }
+html:is([data-room="objects"], [data-room="shelf"]) :is(.bar, .rooms), html[data-room="desk"] .bar, html[data-room="listening"] .bar { color: #f0efec; mix-blend-mode: difference; }
+html:is([data-room="objects"], [data-room="shelf"]) { --ink: #0c0c0d; --dim: rgba(12, 12, 13, 0.62); --line: rgba(12, 12, 13, 0.4); }
+html.dusk:is([data-room="objects"], [data-room="shelf"]) { --ink: #f3f1ec; --dim: rgba(243, 241, 236, 0.74); --line: rgba(243, 241, 236, 0.4); }
 body { overflow-x: clip; }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
@@ -118,8 +119,11 @@ html.menu-open .menu-main a { transform: none; transition: transform 0.85s cubic
 .rooms a span { opacity: 0; transition: opacity 0.25s; }
 .rooms a:hover span, .rooms a:focus-visible span { opacity: 1; }
 .rooms a[aria-current]::after { width: 22px; opacity: 1; }
-html[data-room="links"] .rooms { opacity: 0; }
-html[data-room="links"] .rooms { pointer-events: none; }
+@media (pointer: coarse) {
+  .rooms a { position: relative; width: 40px; }
+  .rooms a span { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+}
+html:is([data-room="links"], [data-room="end"]) .rooms { opacity: 0; pointer-events: none; }
 
 main { position: relative; z-index: 2; pointer-events: none; }
 main [data-ui], main a, main button { pointer-events: auto; }
@@ -176,6 +180,16 @@ html.stage-on .game-cap h2 { position: absolute; width: 1px; height: 1px; overfl
 .object-cap .facts { margin-top: 4px; }
 .object-cap .credit { position: static; margin-top: 12px; }
 
+.part-cap { bottom: calc(var(--base) + 26px); }
+html:not(.apart) .part-cap { opacity: 0; }
+.part-cap h2:not(:empty) + p { display: none; }
+.part-cap h2 { text-transform: uppercase; font-size: clamp(48px, 6.4vw, 104px); }
+.part-cap h2 span { display: inline-block; overflow: hidden; margin-right: 0.2em; padding-top: 0.06em; }
+.part-cap h2 i { display: inline-block; font-style: normal; animation: part-in 0.5s cubic-bezier(0.16, 0.84, 0.2, 1) calc(var(--i) * 22ms) backwards; }
+@keyframes part-in { from { transform: translateY(105%); } }
+.trace-cap h2 { font-size: clamp(52px, 8.4vw, 132px); }
+.trace-cap .facts { max-width: 42ch; }
+
 .listen-cap { right: calc(var(--edge) * 3); }
 .listen-cap h2 { cursor: pointer; max-width: 11ch; font-size: clamp(44px, 6.6vw, 112px); }
 .listen-cap .facts { color: #fff; margin-top: 12px; }
@@ -188,6 +202,8 @@ html.stage-on .game-cap h2 { position: absolute; width: 1px; height: 1px; overfl
 .credit a { border-bottom: 1px solid var(--line); }
 section:not([data-in]) .credit { opacity: 0; }
 
+.objects, .garage, .evidence { pointer-events: auto; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
 .dive-links, main .dive-links { position: absolute; inset: 0; pointer-events: none; }
 .dive-links a { position: absolute; left: 0; top: 0; display: block; color: transparent; font-size: 1px; line-height: 1; overflow: hidden; white-space: nowrap; outline: none; -webkit-tap-highlight-color: transparent; }
 .dive-links:not(.placed) a { visibility: hidden; }
@@ -198,8 +214,11 @@ html.links-ready main .dive-links a { pointer-events: auto; cursor: pointer; }
 .dive-base ul { list-style: none; display: flex; gap: 22px; }
 .dive-base p { display: flex; gap: 22px; }
 .dive-base a { color: var(--ink); }
+.end-base { position: absolute; left: 0; right: 0; bottom: calc(var(--edge) * 1.6 + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 26px; font-size: 11.5px; transition: opacity 1.4s 1.2s; }
+.end-base a { border-bottom: 1px solid var(--line); padding: 12px 0 4px; }
+section:not([data-in]) .end-base { opacity: 0; transition: opacity 0.3s; }
 html.links-ready .dive-base { opacity: 1; pointer-events: auto; }
-html.stage-off #objects, html.stage-off #garage { display: none; }
+html.stage-off :is(.objects, .evidence, .garage, .end) { display: none; }
 html.stage-off #deskText { position: absolute; inset: 90px var(--edge) var(--base); width: auto; height: auto; clip: auto; white-space: normal; overflow: auto; columns: 2 320px; column-gap: 40px; font-size: 14px; line-height: 1.5; pointer-events: auto; }
 html.stage-off #deskText h2 { font-weight: 700; font-stretch: 62%; font-size: clamp(60px, 11.5vw, 176px); line-height: 0.84; margin-bottom: 26px; }
 html.stage-off #deskText h3 { font-size: 15px; margin-top: 14px; }
@@ -271,6 +290,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   .cap h2 { font-size: clamp(56px, 19vw, 110px); }
   .object-cap h2 { font-size: 16px; }
   .skell-cap h2 { font-size: 34px; }
+  .trace-cap h2, .part-cap h2 { font-size: clamp(46px, 14.5vw, 84px); }
   .lede { font-size: 15px; }
   html { --small: 0.46; }
   .menu-main li { font-size: clamp(29px, 4.6vh, 44px); }
@@ -375,18 +395,36 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     </div>
   </section>
 
-  <section class="objects" id="objects" data-scene="objects" data-h="6.4">
+  <section class="objects" id="objects" data-scene="objects" data-h="3.3">
     <div class="pin">
       <div class="cap object-cap" aria-live="polite">
-        <h2 id="objectName"></h2>
-        <p class="facts mono" id="objectNote"></p>
-        <p class="credit mono" id="objectCredit" data-ui></p>
+        <h2></h2>
+        <p class="facts mono"></p>
+        <p class="credit mono" data-ui></p>
       </div>
     </div>
   </section>
 
-  <section class="garage" id="garage" data-scene="garage" data-h="8.2">
+  <section class="evidence" id="evidence" data-scene="evidence" data-h="6.8">
     <div class="pin">
+      <div class="cap trace-cap" id="trace"></div>
+      <ol class="sr" id="traceList" aria-live="polite"></ol>
+    </div>
+  </section>
+
+  <section class="objects" id="shelf" data-scene="shelf" data-h="4" data-more>
+    <div class="pin">
+      <div class="cap object-cap" aria-live="polite">
+        <h2></h2>
+        <p class="facts mono"></p>
+        <p class="credit mono" data-ui></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="garage" id="garage" data-scene="garage" data-h="10.8">
+    <div class="pin">
+      <div class="cap part-cap"><h2 id="partName" aria-live="polite"></h2><p class="facts mono">touch a part</p></div>
       <p class="credit mono" data-ui><a href="https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211" target="_blank" rel="noopener">Porsche 992 GT3 R</a> by vecarz, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>, modified</p>
     </div>
   </section>
@@ -408,7 +446,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     </div>
   </section>
 
-  <section class="dive" id="contact" data-scene="links" data-h="8">
+  <section class="dive" id="contact" data-scene="links" data-h="7.9">
     <div class="pin">
       <nav class="dive-links" id="diveLinks" aria-label="Links" data-ui></nav>
       <footer class="dive-base mono" data-ui>
@@ -425,6 +463,12 @@ html.stage-on .ign-art.drawn { opacity: 0; }
         </ul>
         <p class="base mono"><span id="clock"></span><span>© <span id="year"></span> Take</span></p>
       </div>
+    </div>
+  </section>
+
+  <section class="end" id="end" data-scene="end" data-h="4.4" data-more>
+    <div class="pin">
+      <p class="end-base mono" data-ui><a href="#contact">links</a><a href="#top" id="again">back to the surface</a></p>
     </div>
   </section>
 </main>
@@ -475,10 +519,10 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     ["LRCLIB", "synced lyrics"]
   ],
   pieces: [
-    { id: "ps2", word: "PS2", name: "PlayStation 2", note: "Sony, 2000", by: "Ilgis (Dolgov) Fatykhov", href: "https://sketchfab.com/3d-models/sony-playstation-2-b53f858aa1584229a7f906239fc158a2", license: "CC BY 4.0" },
-    { id: "hdd", word: "HDD", name: "3.5-inch hard drive", note: "opened, the arm still looking for a track" },
-    { id: "wheel", word: "WHEEL", name: "911 GT3 R steering wheel", note: "Porsche, turn it", by: "vecarz", href: "https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211", license: "CC BY-NC-SA 4.0" },
-    { id: "huracan", word: "HURACÁN", name: "Huracán GT3", note: "Lamborghini, 1:18", by: "SDC", href: "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-squadra-corse-sdc-648132e9899844c69b89afb1f1585353", license: "CC BY 4.0" },
+    { id: "ps2", word: "PS2", name: "PlayStation 2", note: "Sony, 2000, the tray still opens", by: "Ilgis (Dolgov) Fatykhov", href: "https://sketchfab.com/3d-models/sony-playstation-2-b53f858aa1584229a7f906239fc158a2", license: "CC BY 4.0" },
+    { id: "hdd", word: "HDD", name: "3.5-inch hard drive", note: "opened, the arm goes where you touch" },
+    { id: "wheel", word: "WHEEL", name: "911 GT3 R steering wheel", note: "Porsche, the buttons still light up", by: "vecarz", href: "https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211", license: "CC BY-NC-SA 4.0" },
+    { id: "huracan", word: "HURACÁN", name: "Huracán GT3", note: "Lamborghini, 1:18, pull-back", by: "SDC", href: "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-squadra-corse-sdc-648132e9899844c69b89afb1f1585353", license: "CC BY 4.0" },
     { id: "porsche", word: "911", name: "911 GT3 R", note: "Porsche, 1:18, for now", by: "vecarz", href: "https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211", license: "CC BY-NC-SA 4.0" }
   ],
   letter: {
@@ -699,6 +743,7 @@ function setMuted(muted) {
 
 function toggleSound() {
   setMuted(!music.muted);
+  trail.note(music.muted ? "sound off" : "sound on");
   sfx.play("open", { menu: true });
 }
 
@@ -713,7 +758,7 @@ function paintSound() {
 
 const sfx = (() => {
   const SOUNDS = {
-    sign: { at: 0.17, long: 6.8, scene: true, tone: true, rest: 9 },
+    sign: { in: "sign", at: 0.17, long: 6.8, scene: true, tone: true, rest: 9 },
     arrive: { at: 0.17, long: 5.6, scene: true, tone: true, rest: 9 },
     strike: { at: 5.89, long: 4, scene: true, rest: 6 },
     shut: { at: 10.01, long: 1.6, rest: 4 },
@@ -733,8 +778,25 @@ const sfx = (() => {
     lift: { at: 48.92, long: 0.55, vary: 0.05, rest: 0.15 },
     lay: { at: 49.59, long: 0.55, vary: 0.05, rest: 0.15 },
     fold: { at: 50.26, long: 0.75, vary: 0.05, rest: 0.15 },
+    eject: { in: "touch", at: 0.17, long: 1.55, rest: 0.3 },
+    insert: { in: "touch", at: 1.84, long: 1.55, rest: 0.3 },
+    seek: { in: "touch", at: [3.51, 4.13, 4.75], long: 0.5, vary: 0.04, rest: 0.09 },
+    tick: { in: "touch", at: 5.37, long: 0.7, rest: 0.03 },
+    blink: { in: "touch", at: 6.19, long: 1.2, rest: 0.1 },
+    wind: { in: "touch", at: 7.51, long: 0.9, rest: 0.4 },
+    roll: { in: "touch", at: 8.53, long: 1.7, rest: 0.4 },
+    unroll: { in: "touch", at: 10.35, long: 1.6, rest: 0.3 },
+    erase: { in: "touch", at: 12.07, long: 1.6, rest: 0.4 },
+    switch: { in: "touch", at: 13.79, long: 0.6, rest: 0.3 },
+    low: { in: "touch", at: 14.51, long: 3, rest: 0.06 },
+    chime: { in: "touch", at: 17.63, long: 2.6, rest: 0.06 },
+    drum: { in: "touch", at: 20.35, long: 2.4, rest: 0.06 },
+    vibe: { in: "touch", at: 22.87, long: 2.7, rest: 0.06 },
+    glass: { in: "touch", at: 25.69, long: 2.6, rest: 0.06 },
+    settle: { in: "touch", at: 28.41, long: 7.4, scene: true, rest: 5 },
   };
-  const MARK = 0.05, files = { sign: null, rest: null }, asked = {}, live = new Set(), last = new Map();
+
+  const MARK = 0.05, files = { sign: null, rest: null, touch: null }, asked = {}, live = new Set(), last = new Map();
   let ctx = null, out = null, waking = null, scene = null, string = null, dust = 0;
   const song = () => music.playing || Boolean(manual.audio && !clip.paused);
   const level = () => (music.muted ? 0 : Math.min(1.25, Math.sqrt(music.volume / 40)) * (song() ? 0.5 : 1));
@@ -742,7 +804,7 @@ const sfx = (() => {
 
   // cada navegador le agrega otro silencio al principio del mp3, por eso el archivo trae una marca y de ahi mido
   function load(name) {
-    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=25`)
+    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=26`)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
       .then((bytes) => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000).decodeAudioData(bytes))
       .then((buffer) => {
@@ -779,7 +841,7 @@ const sfx = (() => {
     return sound.at[sound.turn];
   }
   function begin(name, { due, pan = 0, gain = 1, rate = 1 } = {}, late = 0) {
-    const sound = SOUNDS[name], at = pick(sound), file = files[name === "sign" ? "sign" : "rest"];
+    const sound = SOUNDS[name], at = pick(sound), file = files[sound.in || "rest"];
     const source = ctx.createBufferSource(), voice = { source, gain: ctx.createGain(), done: false };
     const start = ctx.currentTime + (due ? Math.max(0, (due - performance.now()) / 1000 - (ctx.outputLatency || 0)) : 0);
     source.buffer = file.buffer;
@@ -800,7 +862,7 @@ const sfx = (() => {
     if (!running() && !waking) return;
     last.set(name, now);
     if (sound.tire) { sound.fresh = Math.min(1, (sound.fresh ?? 1) * sound.tire + (now - before) / 6000); options = { ...options, gain: Math.max(0.3, sound.fresh) }; }
-    const due = options.due || now, file = name === "sign" ? "sign" : "rest";
+    const due = options.due || now, file = sound.in || "rest";
     if (running() && files[file]) return begin(name, options);
     Promise.all([waking, load(file)]).then(() => {
       const late = Math.max(0, (performance.now() - due) / 1000);
@@ -836,9 +898,75 @@ const sfx = (() => {
     live.forEach((voice) => voice.source.stop());
     ctx.suspend().catch(() => {});
   });
-  return { play, hold, scatter, load, wake, sync };
+  const ready = () => ctx && level() && load("touch");
+  return { play, hold, scatter, load, wake, sync, ready };
 })();
 window.takeSound = sfx;
+const trail = (() => {
+  const files = { kv: "hall", listening: "music", links: "portal", end: "hall", shelf: "objects" }, book = { runs: {}, log: [], ports: {} };
+  const inputs = { touch: "touch screen", mouse: "mouse", pen: "pen", keyboard: "keyboard", screen: "screen" };
+  try {
+    Object.assign(book, JSON.parse(localStorage.getItem("trail")) || {});
+  } catch {
+    book.log = [];
+  }
+  let rev = 0, wait = 0, before = "";
+  const save = () => {
+    rev++;
+    clearTimeout(wait);
+    wait = setTimeout(() => {
+      try {
+        localStorage.setItem("trail", JSON.stringify(book));
+      } catch {
+        wait = 0;
+      }
+    }, 400);
+  };
+  const when = (at) => {
+    const day = new Date(at), today = day.toDateString() === new Date().toDateString();
+    return (today ? "" : `${day.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} `.toLowerCase()) + day.toLocaleTimeString("en-GB");
+  };
+  function run(name) {
+    const file = `${files[name] || name}.js`, it = (book.runs[file] ||= { n: 0, at: [] });
+    if (file === before) return;
+    before = file;
+    it.n++;
+    it.at = [Date.now(), ...it.at].slice(0, 8);
+    save();
+  }
+  function note(text) {
+    const last = book.log.at(-1);
+    if (last?.text === text && Date.now() - last.at < 60000) Object.assign(last, { n: (last.n || 1) + 1, at: Date.now() });
+    else book.log = [...book.log, { text, at: Date.now() }].slice(-10);
+    save();
+  }
+  function port(kind, info = "") {
+    const it = (book.ports[kind] ||= { first: Date.now() });
+    if (Date.now() - (it.last || 0) < 1000 && it.info === info) return;
+    Object.assign(it, { last: Date.now(), info });
+    save();
+  }
+  function erase(i) {
+    if (!book.log[i] || book.log[i].gone) return;
+    book.log[i].gone = true;
+    note("line deleted");
+  }
+  const read = [
+    () => Object.entries(book.runs).sort(([, a], [, b]) => a.at[0] - b.at[0]).slice(-10).map(([file, it]) => ({ name: file, lines: [`run ${it.n} ${it.n === 1 ? "time" : "times"}`, `last ${when(it.at[0])}`], ticks: it.at.length })),
+    () => book.log.map(({ text, at, n, gone }) => ({ name: text, gone, lines: [when(at), n > 1 ? `${n} times` : ""] })),
+    () => Object.entries(book.ports).sort(([, a], [, b]) => a.last - b.last).slice(-10).map(([kind, it]) => ({ name: inputs[kind] || kind, lines: [`first ${when(it.first)}`, `last ${when(it.last)}`], info: it.info }))
+  ];
+  const size = () => port("screen", `${window.innerWidth} by ${window.innerHeight}`);
+  addEventListener("pointerdown", (event) => port(event.pointerType || "mouse", event.pointerType === "touch" ? `${navigator.maxTouchPoints} fingers at most` : ""), { passive: true });
+  addEventListener("keydown", () => port("keyboard"));
+  addEventListener("gamepadconnected", ({ gamepad }) => port(gamepad.id.replace(/\s*\(.*$/, "").toLowerCase() || "controller"));
+  addEventListener("orientationchange", () => setTimeout(size, 300));
+  document.addEventListener("visibilitychange", () => note(document.hidden ? "left the tab" : "came back"));
+  size();
+  note("page opened");
+  return { run, note, erase, read: (i) => read[i](), get rev() { return rev; } };
+})();
+window.takeTrail = trail;
 
 function ensurePlayer() {
   if (music.ready) return music.ready;
@@ -1645,9 +1773,10 @@ function measure() {
   flow.dirty = false;
 }
 const captionRange = {
-  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.9], garage: [0.1, 0.93], listening: [0.08, 0.9], desk: [0, 1], links: [0.9, 1.1]
+  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.62], evidence: [0.1, 0.84], shelf: [0.02, 0.83], garage: [0.076, 0.947], listening: [0.08, 0.9], desk: [0, 1], links: [0.79, 1.1], end: [0.93, 1.1]
 };
-const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", garage: "garage", listening: "music", desk: "desk", links: "links" };
+const partOf = (name) => ({ shelf: "objects", end: "links" })[name] || name;
+const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", evidence: "evidence", garage: "garage", listening: "music", desk: "desk", links: "links" };
 const focusOf = {
   games: (p) => {
     const n = games.items.length, next = Math.max(0, Math.min(n - 1, Math.floor((p * (2.7 + 1.1 * n) - 1.7) / 1.1)));
@@ -1655,12 +1784,13 @@ const focusOf = {
     games.focus = next;
     paintGame();
   },
-  objects: (p) => {
-    const last = profile.pieces.length - 1, at = (p / 0.94) * (last + 1), next = Math.max(0, Math.min(last, Math.floor(at)));
-    $("objects").toggleAttribute("data-between", (next > 0 && at - next < 0.24) || (next < last && at - next > 0.82));
-    if (next === pieces.focus) return;
-    pieces.focus = next;
-    paintPiece();
+  objects: (p) => showPiece("objects", (p / 0.73) * 2, 0, 1),
+  shelf: (p) => showPiece("shelf", 2 + ((Math.max(0, p) * 0.624) / 0.94) * 5, 2, 4),
+  evidence: (p) => {
+    const next = p < 0.34 ? 0 : p < 0.6 ? 1 : 2;
+    if (next === traces.focus) return;
+    traces.focus = next;
+    $("trace").innerHTML = traces.list[next].map((text, i) => `<${i ? `p class="${i > 1 ? "facts mono" : "lede"}"` : "h2"}>${text}</${i ? "p" : "h2"}>`).join("");
   },
   listening: (p) => {
     const n = plays.items.length, next = Math.min(n - 1, Math.max(0, Math.floor(p * (1.1 + n) - 0.6 + 0.12)));
@@ -1669,13 +1799,25 @@ const focusOf = {
     paintTrack();
   }
 };
+const traces = {
+  focus: -1,
+  list: [
+    ["Prefetch", "Windows writes a file for every program that runs, with the last eight times it did.", "here, the rooms you opened. nothing leaves this browser"],
+    ["Journal", "Every file created, renamed or deleted leaves a line.", "here, what you did on this page. hold a line to delete it"],
+    ["USB history", "What was plugged in, the first time and the last one.", "a browser can’t see your ports, so here, what you moved around with"]
+  ]
+};
 const pieces = { focus: -1 };
-function paintPiece() {
-  const piece = profile.pieces[pieces.focus];
-  $("objects").dataset.piece = piece.id;
-  $("objectName").textContent = piece.name;
-  $("objectNote").textContent = piece.note;
-  $("objectCredit").innerHTML = piece.href ? `model by <a href="${esc(piece.href)}" target="_blank" rel="noopener">${esc(piece.by)}</a>, ${esc(piece.license)}` : "modeled for this page";
+function showPiece(id, at, first, last) {
+  const next = Math.max(first, Math.min(last, Math.floor(at))), section = $(id);
+  section.toggleAttribute("data-between", (next > first && at - next < 0.24) || (next < last && at - next > 0.82));
+  if (next === pieces.focus) return;
+  pieces.focus = next;
+  const piece = profile.pieces[next];
+  section.dataset.piece = piece.id;
+  section.querySelector("h2").textContent = piece.name;
+  section.querySelector(".facts").textContent = piece.note;
+  section.querySelector(".credit").innerHTML = piece.href ? `model by <a href="${esc(piece.href)}" target="_blank" rel="noopener">${esc(piece.by)}</a>, ${esc(piece.license)}` : "modeled for this page";
 }
 function tickFlow() {
   const dirty = flow.dirty;
@@ -1691,8 +1833,10 @@ function tickFlow() {
   const lastOne = index === flow.list.length - 1;
   const p = Math.min(1, Math.max(0, (flow.sy - cur.top) / Math.max(1, lastOne ? cur.h - flow.vh : cur.h)));
   if (cur.name !== flow.name || dirty) {
+    if (cur.name !== flow.name && music.entered) trail.run(cur.name);
+    if (!["kv", "skell"].includes(cur.name)) sfx.ready();
     flow.name = cur.name;
-    document.querySelectorAll("#rooms a").forEach((a) => (a.dataset.room === cur.name ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
+    document.querySelectorAll("#rooms a").forEach((a) => (a.dataset.room === partOf(cur.name) ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
   }
   flow.list.forEach((item, i) => {
     const range = captionRange[item.name];
@@ -1712,9 +1856,14 @@ function goTo(hash) {
   const target = document.querySelector(hash);
   if (!target) return;
   const last = flow.list.length && flow.list[flow.list.length - 1].el === target;
-  const top = last ? document.documentElement.scrollHeight - flow.vh : target.offsetTop;
-  if (flow.lenis) flow.lenis.scrollTo(top, { duration: last ? 3.2 : 1.8 });
+  const deep = target.id === "contact", top = last ? document.documentElement.scrollHeight - flow.vh : target.offsetTop + (deep ? target.offsetHeight * standAt.links : 0);
+  if (flow.lenis) flow.lenis.scrollTo(top, { duration: deep ? 3.2 : 1.8 });
   else window.scrollTo({ top, behavior: calm ? "auto" : "smooth" });
+}
+async function surface() {
+  if (window.takeStage) await window.takeStage.peek("kv", 0);
+  jump("kv");
+  stageCall("peek", null);
 }
 function setupFlow() {
   setVh(true);
@@ -1722,10 +1871,12 @@ function setupFlow() {
   window.addEventListener("orientationchange", () => setTimeout(() => setVh(true), 300));
   new ResizeObserver(() => (flow.dirty = true)).observe($("flow"));
   document.addEventListener("click", (event) => {
-    const link = event.target.closest('a[href^="#"]');
+    const out = event.target.closest('a[target="_blank"]'), link = event.target.closest('a[href^="#"]');
+    if (out) trail.note(`${out.textContent.trim().split(/\s/)[0]} followed`);
     if (!link) return;
     event.preventDefault();
     closeMenu();
+    if (link.id === "again") return surface();
     goTo(link.getAttribute("href"));
   });
   if (!calm && !window.matchMedia("(pointer: coarse)").matches) {
@@ -1739,7 +1890,7 @@ function setupFlow() {
   requestAnimationFrame(loopFlow);
 }
 
-const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.09, garage: 0.42, listening: () => 0.95 / (1.1 + Math.max(1, plays.items.length)), desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 1 };
+const standAt = { skell: 0.2, games: () => { const n = Math.max(1, games.items.length); return (1.7 + 0.55 * Math.min(n, 1)) / (2.7 + 1.1 * n); }, objects: 0.17, evidence: 0.27, garage: 0.32, listening: () => 0.95 / (1.1 + Math.max(1, plays.items.length)), desk: () => (html.clientWidth / innerHeight < 0.9 ? 0.33 : 0.24), links: 0.95 };
 const placeOf = (name) => (typeof standAt[name] === "function" ? standAt[name]() : standAt[name] || 0);
 const menu = { wait: 0 };
 function jump(name) {
@@ -1755,12 +1906,13 @@ function openMenu() {
   $("menu").hidden = false;
   $("flow").inert = $("rooms").inert = true;
   flow.lenis?.stop();
-  document.querySelectorAll("#menuMain a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.room === flow.name));
+  document.querySelectorAll("#menuMain a").forEach((a) => a.toggleAttribute("aria-current", a.dataset.room === partOf(flow.name)));
   sfx.play("open", { menu: true });
   $("menu").offsetWidth;
   html.classList.add("menu-open");
   $("menuBtn").setAttribute("aria-expanded", "true");
   $("menuBtn").textContent = "close";
+  trail.note("menu opened");
 }
 function closeMenu() {
   if (!html.classList.contains("menu-open")) return;
@@ -1788,7 +1940,7 @@ async function enterRoom(link) {
   closeMenu();
 }
 function paintRooms() {
-  const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden && (el.id !== "playing" || games.items.length));
+  const nodes = [...document.querySelectorAll("[data-scene]")].filter((el) => !el.hidden && !("more" in el.dataset) && (el.id !== "playing" || games.items.length));
   const link = (el, inside) => `<a href="#${el.id}" data-room="${el.dataset.scene}">${inside}</a>`;
   $("menuMain").innerHTML = nodes.slice(1).map((el, i) => `<li style="--i:${i}">${link(el, roomNames[el.dataset.scene])}</li>`).join("");
   $("rooms").innerHTML = nodes.map((el) => link(el, `<span>${roomNames[el.dataset.scene]}</span>`)).join("");
@@ -1883,6 +2035,7 @@ function setupLetter() {
     sheet.querySelector("img")?.addEventListener("error", (event) => event.target.closest("figure").remove());
     layer.hidden = false;
     sfx.play("lift");
+    trail.note("letter opened");
     if (!calm) [470, 920].forEach((ms, i) => setTimeout(() => !layer.hidden && sfx.play("fold", { rate: 1 - i * 0.08 }), ms));
     $("letterClose").focus({ preventScroll: true });
   });
@@ -1912,6 +2065,7 @@ function runIgnition(onEnter) {
     html.classList.add("entered");
     stageCall("ignite");
     onEnter();
+    trail.run(flow.name || "kv");
     setTimeout(() => gate.remove(), 700);
     setTimeout(() => html.classList.add("settled"), 3000);
   };
@@ -1956,6 +2110,6 @@ function init() {
   runIgnition(startMusic);
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=25"></script>
+<script type="module" src="/assets/stage.js?v=26"></script>
 </body>
 </html>

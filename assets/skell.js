@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { Path, V3, aim, band, canvasTexture, clamp, crossing, cue, ease, ease2, mix, scatter, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=25";
-import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=25";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { Path, V3, aim, band, canvasTexture, clamp, crossing, cue, ease, ease2, mix, note, scatter, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=26";
+import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=26";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=26";
 
 const WORLDS = [{ ink: [0.95, 0.93, 1.0], word: 0.62 }, { ink: [1.0, 0.93, 0.78], word: 0.66 }];
 const ACT = [[-1, -0.24], [0.34, 0.52], [0.79, 0.925]], HIT = ACT[2][0] + 0.004;
@@ -109,6 +109,7 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
   const panel = document.getElementById("skellView");
   function paint() {
     const on = focus.i >= 0 && focus.to === 1;
+    if (on && !document.documentElement.classList.contains("skell-focus")) note("captures opened");
     document.documentElement.classList.toggle("skell-focus", on);
     if (!panel) return;
     panel.setAttribute("aria-hidden", String(!on));
