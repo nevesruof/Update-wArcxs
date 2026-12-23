@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=23">
-<link rel="modulepreload" href="/assets/kit.js?v=23">
-<link rel="modulepreload" href="/assets/hall.js?v=23">
-<link rel="modulepreload" href="/assets/cut.js?v=23">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=23">
+<link rel="modulepreload" href="/assets/stage.js?v=24">
+<link rel="modulepreload" href="/assets/kit.js?v=24">
+<link rel="modulepreload" href="/assets/hall.js?v=24">
+<link rel="modulepreload" href="/assets/cut.js?v=24">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=24">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -75,10 +75,15 @@ html.stage-off .fallback-art:not([src]) { display: none; }
 html:not(.entered) .bar, html:not(.entered) .rooms { opacity: 0; }
 .brand { display: flex; align-items: center; }
 .brand svg { width: 103px; height: 24px; fill: currentColor; }
-.hat { display: none; position: fixed; z-index: 21; left: calc(var(--edge) + 5.6px); top: calc(var(--edge) * 0.8 + env(safe-area-inset-top) - 4.6px); width: 18px; aspect-ratio: 1.16; background: url(/assets/winter/hat.webp) 50% 50% / contain no-repeat; pointer-events: none; transition: opacity 0.16s; }
+.hat { display: none; position: fixed; z-index: 21; left: calc(var(--edge) + 5.6px); top: calc(var(--edge) * 0.8 + env(safe-area-inset-top) - 4.6px); width: 18px; aspect-ratio: 1.16; pointer-events: none; transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.hat canvas { position: absolute; left: -25%; top: 50%; width: 150%; aspect-ratio: 1; margin-top: -75%; opacity: 0; }
+.hat i { position: absolute; inset: 0; background: url(/assets/winter/hat.webp) 50% 50% / contain no-repeat; transition: opacity 0.16s; }
 html.winter .hat { display: block; }
-html.hat-up[data-room="kv"] .hat, html:not(.entered) .hat { opacity: 0; }
+html[data-room="kv"] .hat, html[data-room="kv"] .hat i { transition: none; }
+html:not(.entered) .hat { opacity: 0; }
 html:not([data-room="kv"]) .hat { transform: none !important; }
+html:not([data-room="kv"]) .hat i { opacity: 1 !important; }
+html:not([data-room="kv"]) .hat canvas { opacity: 0 !important; transition: opacity 0.3s 0.2s; }
 .bar-end { display: flex; gap: 26px; align-items: center; font-size: 12px; }
 .bar-end button { min-height: 32px; display: flex; align-items: center; gap: 8px; }
 .sound b { display: flex; gap: 2px; align-items: flex-end; height: 11px; }
@@ -304,7 +309,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
   </div>
 </div>
 
-<span class="hat" id="hat" aria-hidden="true"></span>
+<span class="hat" id="hat" aria-hidden="true"><canvas></canvas><i></i></span>
 <header class="bar" data-ui>
   <a class="brand" href="#top" aria-label="Take, back to top"><svg aria-hidden="true"><use href="#wordmark"/></svg></a>
   <div class="bar-end">
@@ -1965,6 +1970,6 @@ function init() {
   });
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=23"></script>
+<script type="module" src="/assets/stage.js?v=24"></script>
 </body>
 </html>
