@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { COVER, Path, V3, aim, band, clamp, cue, ease, ease2, mirrorFloor, mix, NOISE, shape, tall, wordTexture } from "./kit.js?v=24";
-import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=24";
-import { FRAME, R } from "./hall.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { COVER, Path, V3, aim, band, clamp, crossing, cue, ease, ease2, mirrorFloor, mix, NOISE, scatter, shape, tall, wordTexture } from "./kit.js?v=25";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=25";
+import { FRAME, R } from "./hall.js?v=25";
 
 // mido la seccion con estos numeros y index.html repite la cuenta, si cambio uno cambio el otro
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;
@@ -239,21 +239,19 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
   }
   const out = (p) => band(p, start + span, 1);
 
-  const at = V3();
-  let passed = 0, before = 0;
+  const at = V3(), flight = crossing();
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
     const q = Math.max(0, p), n = screens.length, gone = out(q), k = calm ? Number(q > start * 0.3) : band(q, start * 0.05, start * 0.98);
     aim(camera, path.at(q), pointer, 0.32 * band(q, start * 0.5, start) * (1 - band(gone, 0, 0.28)));
-    if (before < 0.12 && k >= 0.12) cue("fall");
-    before = k;
+    const flown = flight.move(k);
+    if (flown < 0.2) scatter(flown * 22);
+    if (flight.up(0.9)) cue("lamp", { rate: 1.06, gain: 0.8 });
     const turn = ease2(band(gone, 0.014, 0.3));
-    let reached = 0;
     lane.uGlow.value.forEach((g, i) => { const s = screens[i]; g.set(s ? s.group.position.z : 0, 0, 0, 0); });
     screens.forEach((s, i) => {
       const mid = start + (span * (i + 0.5)) / n, near = 1 - clamp((Math.abs(q - mid) - (span / n) * 0.45) / (span / n) * 0.8);
       const wake = i ? ease(band(q, mid - (span / n) * 1.5, mid - (span / n) * 0.7)) : 1, full = i ? wake : band(k, 0.9, 1);
-      if (i ? wake > 0.5 : k >= 0.9) reached = i + 1;
       const shutting = i === n - 1 ? turn : 0;
       if (lane.uGlow.value[i]) lane.uGlow.value[i].y = (i ? wake : band(k, 0.4, 1)) * (1 - shutting) * 0.8;
       s.u.uGain.value = wake * mix(0.75, 1, near);
@@ -274,7 +272,6 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
       blocks.own.uTurn.value = first.group.rotation.y;
       blocks.own.uK.value = k;
     }
-    if (reached !== passed) { if (reached > passed) cue("screen"); passed = reached; }
     const open = band(k, 0.02, 0.3);
     post.k = 0.07 * open; post.ca = 0.5 * open; post.vig = open; post.bloom = mix(0.1, 0.3, open);
   }

@@ -1,4 +1,4 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
 
 const STEPS = [0, 0.004, 0.018, 0.05, 0.11, 0.21, 0.36, 0.56, 0.78], RISE = 0.36 * Math.SQRT1_2, BACK = 0.6;
 

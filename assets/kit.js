@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=25";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -123,7 +123,7 @@ const decoder = (() => {
   const tasks = new Map();
   const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
   function open() {
-    worker = new Worker(new URL("./mesh-worker.js?v=24", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=25", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const { resolve, args } = tasks.get(id);
       tasks.delete(id);
@@ -304,7 +304,13 @@ export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
   camera.up.set(Math.sin(view.roll || 0), Math.cos(view.roll || 0), 0);
   camera.lookAt(view.look);
 }
-export const cue = (name, options) => window.takeSound && window.takeSound.play(name, options);
+export const cue = (name, options) => window.takeSound?.play(name, options);
+export const hold = (name, amount) => window.takeSound?.hold(name, amount);
+export const scatter = (amount) => window.takeSound?.scatter(amount);
+export function crossing() {
+  let was = -1, now = -1;
+  return { move(q) { was = now; now = q; return was < 0 ? 0 : Math.abs(now - was); }, up: (at) => was >= 0 && now - was < 0.08 && was < at && now >= at };
+}
 
 // una portada es un poco mas alta que la pantalla: la dejo entera, porque unas llevan el titulo arriba y otras abajo, y completo los lados con su reflejo
 export const COVER = "vec2 cover(vec2 uv, float t){ float k = t/uAspect; vec2 q = (uv - 0.5)*(k > 0.8 ? vec2(1.0/k, 1.0) : vec2(1.0, k)) + 0.5; q.x = 1.0 - abs(1.0 - abs(q.x)); return q; }";

@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { Reflector } from "./vendor/three-r170.js?v=24";
-import { canvasTexture, FONT, view } from "./kit.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { Reflector } from "./vendor/three-r170.js?v=25";
+import { canvasTexture, FONT, view } from "./kit.js?v=25";
 
 export const K = 12;
 const GLASS = { w: 0.88, h: 0.4, cw: 1024, ch: 470 };

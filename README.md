@@ -25,6 +25,7 @@ Cada sala se abre desde un objeto de la anterior.
 - `assets/blocks.js`: la pared de bloques. Es la misma malla al final de Skell y al principio de los juegos, por eso el corte no se nota.
 - `assets/music.js`: la funda, el disco y las caídas al agua. Los tamaños se miden igual que en `index.html`.
 - `assets/winter.js`, `assets/winter/`: el gorro y la nieve. Ver «Edición de invierno».
+- `assets/sound/`: los sonidos, en dos archivos. Ver «Sonido».
 - `assets/letter/paper.webp`: el papel de la carta, con los dobleces, el borde rasgado y el emblema en seco.
 - `assets/skell.bin`: el volumen del emblema de Skell. `assets/skell/world-*.webp` son las dos capturas sin el emblema, ampliadas, y `depth-*.webp` su profundidad y su cielo.
 - `assets/porsche.js`: carga del 911 y el encuadre que comparten la galería y el garage.
@@ -48,6 +49,23 @@ node scripts/vendor.mjs
 
 ## Edición de invierno
 Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro se despega de la T grande y vuela hasta el logo del encabezado; al subir hace el camino de vuelta. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
+
+## Sonido
+Todo sale de grabaciones reales y de cinco materiales: cromo (vibráfono tocado con arco, gong), agua, muro (piedra), papel y máquina (teclas, interruptor, tambor de freno). Las notas son siempre del mismo acorde de re: la entrada lo deja abierto y la llegada a los enlaces lo resuelve.
+
+| Cuándo | Qué |
+| --- | --- |
+| Entrada | El emblema cae al agua y cada letra levanta su nota |
+| Tocar el agua, fundas que caen | Gotas; insistir baja el volumen |
+| La pared que gira y se deshace | Losas sueltas, tantas como avance el scroll |
+| El emblema contra el muro, los faros, el portón, entrar al monitor | Un golpe, un interruptor, el coche que se va, el paso al otro lado |
+| El 911 desarmado | Un tambor de freno con arco que suena mientras las piezas se mueven |
+| Escritorio y carta | Papel, tablero (solo la primera vez o al tocarlo) y teclas de la contraseña |
+| Menú y capturas | Dos notas que suben al abrir y bajan al cerrar |
+
+La galería blanca no suena, a propósito. Con una canción puesta se callan las notas y lo demás baja a la mitad. `SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`) y cuánto varía. Quien entra sin sonido no descarga `rest.mp3`.
+
+Fuentes, todas CC0: [VCSL](https://github.com/sgossner/VCSL) de Versilian Studios, los paquetes de [Ben Burnes](https://abstractionmusic.com), [Kenney](https://kenney.nl) y los de rubberduck en OpenGameArt.
 
 ## El bot
 La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen.

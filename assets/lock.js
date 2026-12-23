@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=24";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=24";
+import * as THREE from "./vendor/three-r170.js?v=25";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=25";
 
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,
@@ -187,8 +187,7 @@ export function createLock({ aspect, frame, lights, blank, press }) {
       u.uDot.value[i] = dots[i] * (1 + 0.5 * Math.sin(Math.PI * dots[i]));
     });
     u.uCaret.value = far_ ? typed : mix(u.uCaret.value, typed, Math.min(1, dt * 22));
-    if (passed(AT.send[0])) { cue("key"); press(true); }
-    if (passed(AT.send[1])) cue("latch");
+    if (passed(AT.send[0])) { cue("enter"); press(true); }
     before = q;
   }
   return {
