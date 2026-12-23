@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=27";
 
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,
@@ -7,7 +7,9 @@ export const AT = {
 };
 const MOST = 12, FACE = { y: 0.19, r: 0.148 }, WORDS = { w: 1.25, h: 0.3125, y: -0.13 }, LINE = { y: -0.325, half: 0.235, step: 0.0385 };
 
-function markField() {
+let field = null;
+export const markField = () => (field ||= drawField());
+function drawField() {
   const n = 288, reach = 1.25, c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
   c.width = c.height = n;
   g.translate(n / 2, n / 2); g.scale(n / (reach * 200), n / (reach * 200));

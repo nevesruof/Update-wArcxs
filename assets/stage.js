@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=26";
-import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, V3, view } from "./kit.js?v=26";
-import { createHall } from "./hall.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=27";
+import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, V3, view } from "./kit.js?v=27";
+import { createHall } from "./hall.js?v=27";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -275,13 +275,14 @@ const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const loadFonts = (...fonts) => Promise.all(fonts.map((font) => document.fonts.load(font))).catch(() => {});
 const makers = {
-  skell: () => import("./skell.js?v=26").then((m) => m.createSkell(shared)),
-  music: () => import("./music.js?v=26").then((m) => m.createMusic(shared)),
-  games: () => import("./games.js?v=26").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=26").then((m) => m.createObjects(shared)),
-  evidence: () => import("./evidence.js?v=26").then((m) => m.createEvidence(shared)),
-  garage: () => import("./garage.js?v=26").then((m) => m.createGarage(shared)),
-  desk: () => Promise.all([import("./desk.js?v=26"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=27").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=27").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=27").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=27").then((m) => m.createObjects(shared)),
+  evidence: () => import("./evidence.js?v=27").then((m) => m.createEvidence(shared)),
+  garage: () => import("./garage.js?v=27").then((m) => m.createGarage(shared)),
+  desk: () => Promise.all([import("./desk.js?v=27"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
+  last: () => import("./last.js?v=27").then((m) => m.createLast(shared)),
 };
 const roomOf = (name) => ({ kv: "hall", shelf: "objects", listening: "music", links: "desk", end: "desk" })[name] || name;
 const jobs = new Map();
@@ -323,9 +324,9 @@ const plan = {
   listening: (p) => ({ a: ["music", "music", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
   desk: (p) => ({ a: ["desk", "desk", p] }),
   links: (p) => ({ a: ["desk", "links", p] }),
-  end: (p) => ({ a: ["desk", "end", p], b: p > 0.58 ? ["hall", "end", band(p, 0.58, 1)] : null, mode: FADE, k: band(p, 0.6, 0.67) }),
+  end: (p) => ({ a: ["desk", "end", p], b: p > 0.58 ? ["last", "end", p] : null, mode: FADE, k: band(p, 0.6, 0.67) }),
 };
-const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["evidence", "garage"], evidence: ["objects", "garage"], shelf: ["garage", "music"], garage: ["music", "desk"], listening: ["desk"], desk: [], links: [], end: [] };
+const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["evidence", "garage"], evidence: ["objects", "garage"], shelf: ["garage", "music"], garage: ["music", "desk"], listening: ["desk"], desk: [], links: ["last"], end: ["last"] };
 
 const S = { ignited: false, at: 0 };
 function pose([name, seg, p], t, dt) {
@@ -358,7 +359,7 @@ function show(flow, t, dt) {
   lens.uniforms.uPulse.value.set(hall.pulse.x, hall.pulse.y, hall.pulse.r, a === hall && flow.name === "kv" ? hall.pulse.a : 0);
 }
 function arrive(name) {
-  if (segment === "kv") hall.winter?.leave();
+  if (segment === "kv") hall.winter?.leave(); else if (segment) rooms[roomOf(segment)]?.leave?.();
   segment = html.dataset.room = name;
   if (name !== "links") html.classList.remove("links-ready");
   if (S.ignited) quiet().then(() => [roomOf(name), ...(ahead[name] || [])].forEach(room));
@@ -520,8 +521,8 @@ async function boot() {
   (window.stageQueue || []).forEach(([m, ...args]) => api[m](...args));
   started = true;
   html.classList.add("stage-on");
-  if (window.takeSeason) import("./winter.js?v=26").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=26");
+  if (window.takeSeason) import("./winter.js?v=27").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=27");
   fetchPorsche();
   await quiet();
   await room("skell");

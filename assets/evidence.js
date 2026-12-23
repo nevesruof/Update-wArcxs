@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, crossing, cue, ease, lightCard, mirrorFloor, mix, mono, sharedModel, tall, view as frame, walnut } from "./kit.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, crossing, cue, ease, lightCard, mirrorFloor, mix, mono, sharedModel, tall, view as frame, walnut } from "./kit.js?v=27";
 
 const SCALE = 1.8707, REACH = 0.888, HUB = 0.316, TOP = 0.0606, BORE = 0.092, CAP = 0.1036, LIFT = 0.095;
 const PIVOT = V3(1.0957, 0, -0.266), ARM = 0.7964, REST = 0.612;
