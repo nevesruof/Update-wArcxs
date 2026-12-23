@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=25";
-import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, view } from "./kit.js?v=25";
-import { createHall } from "./hall.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=26";
+import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, V3, view } from "./kit.js?v=26";
+import { createHall } from "./hall.js?v=26";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -88,13 +88,13 @@ class Director extends Pass {
     this.b = new THREE.WebGLRenderTarget(1, 1, options);
     this.shot = { a: null, b: null, mode: 0, k: 0 };
     this.uniforms = {
-      tA: { value: this.a.texture }, tB: { value: this.b.texture }, tStill: { value: blank }, uWipe: { value: 1 }, uUp: { value: 1 }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 },
+      tA: { value: this.a.texture }, tB: { value: this.b.texture }, tStill: { value: blank }, uWipe: { value: 1 }, uUp: { value: 1 }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 }, uHole: { value: V3(0.5, 0.5, 0) },
     };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 vAt; void main(){ vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `
-        uniform sampler2D tA, tB, tStill; uniform int uMode; uniform float uK, uAspect, uAt, uWipe, uUp; varying vec2 vAt;
+        uniform sampler2D tA, tB, tStill; uniform int uMode; uniform float uK, uAspect, uAt, uWipe, uUp; uniform vec3 uHole; varying vec2 vAt;
         void main(){
           float edge = uUp > 0.0 ? vAt.y - uWipe : 1.0 - vAt.y - uWipe; bool old = edge > 0.0;
           vec2 vUv = vAt; vUv.y += old ? -uUp*uWipe*0.35 : uUp*(1.0 - uWipe)*0.35;
@@ -108,6 +108,11 @@ class Director extends Pass {
             vec3 room = texture2D(tB, vec2(uAt + (vUv.x - uAt)*(1.0 - push), vUv.y)).rgb;
             float glow = exp(-max(d - half_, 0.0)*mix(38.0, 9.0, uK))*(1.0 - uK);
             col = d < half_ ? room*mix(2.2, 1.0, smoothstep(0.0, 0.5, uK)) : texture2D(tA, vUv).rgb + vec3(1.0, 0.985, 0.96)*glow*1.1;
+          } else if (uMode == 5) {
+            vec2 q = (vUv - uHole.xy)*vec2(uAspect, 1.0); float d = length(q), over = d - uHole.z, open = smoothstep(0.0, 0.3, uK);
+            vec3 room = texture2D(tB, uHole.xy + (vUv - uHole.xy)*mix(0.72, 1.0, uK)).rgb*mix(2.4, 1.0, open);
+            float lip = smoothstep(uHole.z*0.16 + 0.003, 0.0, abs(over + uHole.z*0.05)), turn = 0.35 + 0.65*pow(0.5 + 0.5*sin(atan(q.y, q.x)*2.0 + 0.9), 3.0);
+            col = over < 0.0 ? mix(texture2D(tA, vUv).rgb, room, smoothstep(0.0, 0.12, uK)) + vec3(1.0, 0.97, 0.92)*lip*turn*0.7*(1.0 - uK) : texture2D(tA, vUv).rgb + vec3(1.0, 0.96, 0.9)*exp(-over*mix(16.0, 5.0, uK))*0.5*smoothstep(0.0, 0.2, uK);
           } else {
             float d = abs(vUv.y - uAt), half_ = uK*uK*1.02 + 0.0016;
             float ends = smoothstep(0.0, 0.05, vUv.x)*smoothstep(1.0, 0.95, vUv.x);
@@ -261,7 +266,8 @@ async function prepare(things, camera, scene) {
   await inTurn(groups, ({ bytes }) => bytes, ({ list }) => rehearse(list, scene, false));
   await inTurn([...cast.values(), ...cast.values()], () => 2e6, (mesh) => rehearse([mesh], scene, true));
 }
-const shared = { renderer, coarse, software, lite, calm, blank, prepare, markGeometry: null };
+const shared = { renderer, coarse, software, lite, calm, blank, prepare, markGeometry: null, seam: { x: 0, y: 0, h: 0.25 } };
+shared.dive = { eye: new THREE.Matrix4(), fov: 34, start: (narrow) => ({ pos: V3(0.24, narrow ? 1.62 : 1.5, 0.1), look: V3(0.24, 0, 0.1), up: V3(0, 0, -1), fov: narrow ? 44 : 38 }) };
 const hall = createHall(shared);
 shared.hall = hall;
 const rooms = { hall };
@@ -269,14 +275,15 @@ const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const loadFonts = (...fonts) => Promise.all(fonts.map((font) => document.fonts.load(font))).catch(() => {});
 const makers = {
-  skell: () => import("./skell.js?v=25").then((m) => m.createSkell(shared)),
-  music: () => import("./music.js?v=25").then((m) => m.createMusic(shared)),
-  games: () => import("./games.js?v=25").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=25").then((m) => m.createObjects(shared)),
-  garage: () => import("./garage.js?v=25").then((m) => m.createGarage(shared)),
-  desk: () => Promise.all([import("./desk.js?v=25"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
+  skell: () => import("./skell.js?v=26").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=26").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=26").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=26").then((m) => m.createObjects(shared)),
+  evidence: () => import("./evidence.js?v=26").then((m) => m.createEvidence(shared)),
+  garage: () => import("./garage.js?v=26").then((m) => m.createGarage(shared)),
+  desk: () => Promise.all([import("./desk.js?v=26"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
 };
-const roomOf = (name) => ({ kv: "hall", listening: "music", links: "desk" })[name] || name;
+const roomOf = (name) => ({ kv: "hall", shelf: "objects", listening: "music", links: "desk", end: "desk" })[name] || name;
 const jobs = new Map();
 function room(name) {
   if (rooms[name]?.drawn) return Promise.resolve(rooms[name]);
@@ -304,18 +311,21 @@ function feed(name) {
   if (name === "music") { if (lists.listening.length) it.setCovers(lists.listening, release); it.setLive(extras.live); }
 }
 const here = (name) => (rooms[name]?.drawn ? rooms[name] : null);
-const FADE = 2, SLIT = 3, LINE = 4;
+const FADE = 2, SLIT = 3, LINE = 4, IRIS = 5;
 const plan = {
   kv: (p) => ({ a: p > 0.5 && here("skell") ? ["skell", "skell", band(p, 0.5, 1) - 1] : ["hall", "kv", p] }),
   skell: (p) => ({ a: p > 0.976 && here("games")?.ready ? ["games", "games", 0] : ["skell", "skell", p] }),
   games: (p) => { const out = rooms.games?.out(p) || 0; return { a: ["games", "games", p], b: out > 0.286 ? ["objects", "objects", band(out, 0.286, 1) - 1] : null, mode: SLIT, k: band(out, 0.32, 1) }; },
-  objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.95 ? ["garage", "garage", band(p, 0.95, 1) - 1] : null, mode: FADE, k: band(p, 0.965, 1) }),
-  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.976 ? ["music", "music", 0] : null, mode: LINE, k: band(p, 0.979, 1) }),
+  objects: (p) => ({ a: ["objects", "objects", p], b: p > 0.9 ? ["evidence", "evidence", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.955, 1) }),
+  evidence: (p) => ({ a: ["evidence", "evidence", p], b: p > 0.94 ? ["objects", "shelf", band(p, 0.94, 1) - 1] : null, mode: IRIS, k: band(p, 0.94, 1) }),
+  shelf: (p) => ({ a: ["objects", "shelf", p], b: p > 0.92 ? ["garage", "garage", band(p, 0.92, 1) - 1] : null, mode: FADE, k: band(p, 0.944, 1) }),
+  garage: (p) => ({ a: ["garage", "garage", p], b: p > 0.982 ? ["music", "music", 0] : null, mode: LINE, k: band(p, 0.984, 1) }),
   listening: (p) => ({ a: ["music", "music", p], b: p > 0.9 ? ["desk", "desk", band(p, 0.9, 1) - 1] : null, mode: FADE, k: band(p, 0.92, 1) }),
   desk: (p) => ({ a: ["desk", "desk", p] }),
   links: (p) => ({ a: ["desk", "links", p] }),
+  end: (p) => ({ a: ["desk", "end", p], b: p > 0.58 ? ["hall", "end", band(p, 0.58, 1)] : null, mode: FADE, k: band(p, 0.6, 0.67) }),
 };
-const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["garage", "music"], garage: ["music", "desk"], listening: ["desk"], desk: [], links: [] };
+const ahead = { kv: ["skell"], skell: ["games", "objects"], games: ["objects", "garage"], objects: ["evidence", "garage"], evidence: ["objects", "garage"], shelf: ["garage", "music"], garage: ["music", "desk"], listening: ["desk"], desk: [], links: [], end: [] };
 
 const S = { ignited: false, at: 0 };
 function pose([name, seg, p], t, dt) {
@@ -330,10 +340,11 @@ let segment = "";
 function show(flow, t, dt) {
   const shot = (plan[flow.name] || plan.kv)(flow.p);
   const k = shot.b ? shot.k : 0;
-  const b = shot.b && k > 0 ? pose(shot.b, t, dt) : null;
-  const a = !b || k < 1 ? pose(shot.a, t, dt) : null;
+  const next = k > 0 && here(shot.b[0]), a = !next || k < 1 ? pose(shot.a, t, dt) : null;
+  const b = next ? pose(shot.b, t, dt) : null;
   director.shot = { a: a && viewOf(a), b: b && viewOf(b), mode: shot.mode || 0, k };
   if (shot.mode === SLIT || shot.mode === LINE) director.uniforms.uAt.value = a?.doorAt ? a.doorAt() : 0.5;
+  if (shot.mode === IRIS && a) a.holeAt(director.uniforms.uHole.value);
   const pa = a ? a.post : b ? b.post : hall.post, pb = b ? b.post : pa;
   const blend = (key) => pa[key] + (pb[key] - pa[key]) * (a ? k : 1);
   bloom.strength = blend("bloom");
@@ -440,40 +451,41 @@ async function fill(kind, items) {
 
 const at = () => window.takeScroll || { name: "kv", p: 0 };
 const free = (e) => !e.target.closest("a,button,input,[data-ui]");
-const touch = { on: false, x: 0, y: 0, x0: 0, y0: 0 };
+const touch = { on: false, x: 0, y: 0, x0: 0, y0: 0 }, turning = ["objects", "shelf", "garage"];
+const roomHere = () => rooms[roomOf(at().name)];
 addEventListener("pointermove", (e) => {
   pointer.tx = e.clientX / innerWidth - 0.5;
   pointer.ty = e.clientY / view.h - 0.5;
   if (!touch.on) return;
-  const dx = (e.clientX - touch.x) / innerWidth, dy = (e.clientY - touch.y) / view.h;
+  const dx = (e.clientX - touch.x) / innerWidth, dy = (e.clientY - touch.y) / view.h, it = roomHere();
   touch.x = e.clientX; touch.y = e.clientY;
-  if (at().name === "kv") hall.spin(dx, dy);
-  else if (at().name === "objects") rooms.objects?.spin(dx, dy);
-  else if (at().name === "desk") rooms.desk?.drag(e.clientX, e.clientY);
+  if (it?.drag) it.drag(e.clientX, e.clientY); else it?.spin?.(dx, dy);
 }, { passive: true });
 addEventListener("pointerdown", (e) => {
   if (e.button !== 0 || !free(e)) return;
   const name = at().name;
   Object.assign(touch, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
-  touch.on = name === "desk" ? Boolean(rooms.desk?.grab(e.clientX, e.clientY)) : !coarse && ["kv", "objects"].includes(name);
+  touch.on = name === "desk" || name === "evidence" ? Boolean(roomHere()?.grab(e.clientX, e.clientY)) : turning.includes(name) || (!coarse && name === "kv");
   html.classList.toggle("dragging", touch.on);
 });
-addEventListener("pointerup", (e) => {
-  const click = Math.hypot(e.clientX - touch.x0, e.clientY - touch.y0) < 8 && free(e);
-  rooms.desk?.drop();
+function release_() {
+  Object.values(rooms).forEach((it) => it.drop?.());
   touch.on = false;
   html.classList.remove("dragging");
-  if (!click) return;
+}
+addEventListener("pointercancel", release_);
+addEventListener("pointerup", (e) => {
+  release_();
+  if (Math.hypot(e.clientX - touch.x0, e.clientY - touch.y0) >= 8 || !free(e)) return;
   if (at().name === "kv") hall.touch(e.clientX, e.clientY);
-  else rooms[{ skell: "skell", desk: "desk", links: "desk" }[at().name]]?.click?.(e.clientX, e.clientY);
+  else roomHere()?.click?.(e.clientX, e.clientY);
 });
 let hoverFrame = 0;
 addEventListener("pointermove", (e) => {
   if (coarse || hoverFrame) return;
   hoverFrame = requestAnimationFrame(() => {
     hoverFrame = 0;
-    const it = rooms[{ skell: "skell", desk: "desk", links: "desk" }[at().name]];
-    html.classList.toggle("pointing", Boolean(it?.hover?.(e.clientX, e.clientY)));
+    html.classList.toggle("pointing", at().name !== "kv" && Boolean(roomHere()?.hover?.(e.clientX, e.clientY)));
   });
 }, { passive: true });
 
@@ -508,8 +520,8 @@ async function boot() {
   (window.stageQueue || []).forEach(([m, ...args]) => api[m](...args));
   started = true;
   html.classList.add("stage-on");
-  if (window.takeSeason) import("./winter.js?v=25").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=25");
+  if (window.takeSeason) import("./winter.js?v=26").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=26");
   fetchPorsche();
   await quiet();
   await room("skell");

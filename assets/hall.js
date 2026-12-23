@@ -1,11 +1,11 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { cutPath } from "./cut.js?v=25";
-import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { cutPath } from "./cut.js?v=26";
+import { Path, V3, aim, band, ease, ease2, easeOut, lightCard, mirrorFloor, mix, cue, note, view as frame } from "./kit.js?v=26";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
 
-export function createHall({ renderer, lite, calm, blank }) {
+export function createHall({ renderer, lite, calm, blank, seam }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
   const post = { bloom: 0.6, k: 0.22, ca: 1, vig: 1, grain: 0.03, fade: 0 };
@@ -17,7 +17,7 @@ export function createHall({ renderer, lite, calm, blank }) {
 
   const TH = ROWH / 2, ARC = 38, RISE = 31;
   const tile = {
-    ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
+    ...sea, uLine: { value: 0 }, uCalm: { value: calm ? 1 : 0 }, uTurn: { value: new THREE.Vector3(0, 0, -99) }, uKind: { value: new THREE.Vector2(0, 0) }, uShade: { value: 1 }, uWall: { value: 1 }, uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
     tA: { value: blank }, tB: { value: blank }, tDepthA: { value: blank }, tDepthB: { value: blank }, uPar: { value: new THREE.Vector2() },
     tWord: { value: blank }, uWordBox: { value: new THREE.Vector4(1, 1, 0, 0) }, uWordUp: { value: new THREE.Vector2() }, uInkA: { value: V3(1, 1, 1) }, uInkB: { value: V3(1, 1, 1) },
   };
@@ -61,7 +61,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.0);
       }`,
     fragmentShader: `
-      uniform sampler2D tA, tB, tDepthA, tDepthB, tWord; uniform vec4 uWordBox; uniform vec2 uKind, uPar, uWordUp; uniform vec3 uInkA, uInkB; uniform float uMask, uTime, uLine, uCalm, uShade; uniform vec4 uTint;
+      uniform sampler2D tA, tB, tDepthA, tDepthB, tWord; uniform vec4 uWordBox; uniform vec2 uKind, uPar, uWordUp; uniform vec3 uInkA, uInkB; uniform float uMask, uTime, uLine, uCalm, uShade, uWall; uniform vec4 uTint;
       varying vec2 vAt, vRnd, vPart; varying vec3 vFace; varying float vAhead, vTilt, vOut, vFlip, vTick;
       ${PICTURE}
       vec3 world(sampler2D map, sampler2D deep, float up, vec3 ink){
@@ -84,7 +84,7 @@ export function createHall({ renderer, lite, calm, blank }) {
         float lit = mix(1.0, smoothstep(0.0, 0.55, vAhead - vRnd.y*0.25), uMask);
         float back = vAhead - vRnd.y*0.4, crest = (exp(-pow(back/0.16, 2.0))*2.6 + smoothstep(-0.1, 0.1, back)*exp(-max(back, 0.0)*2.4)*0.6)*uMask;
         vec3 hot = vec3(1.0, 0.33, 0.09), col;
-        if (vFace.z > 0.5) col = uKind.x > 0.5 ? world(tA, tDepthA, uWordUp.x, uInkA) : light()*lit + vec3(0.004, 0.0045, 0.005)*(1.0 - lit);
+        if (vFace.z > 0.5) col = uKind.x > 0.5 ? world(tA, tDepthA, uWordUp.x, uInkA) : light()*lit*uWall + vec3(0.004, 0.0045, 0.005)*(1.0 - lit);
         else if (vFace.z < -0.5) col = world(tB, tDepthB, uWordUp.y, uInkB);
         else col = vec3(0.05, 0.052, 0.056)*(vFace.y > 0.5 ? 1.0 : 0.3)*(0.3 + max(vOut, 0.0)*2.0)*lit*(1.0 - 0.7*uKind.x);
         col *= 0.55 + 0.45*abs(cos(vFlip*3.14159));
@@ -212,7 +212,7 @@ export function createHall({ renderer, lite, calm, blank }) {
       const d = ray.ray.direction, o = ray.ray.origin, a = d.x * d.x + d.z * d.z, b = o.x * d.x + o.z * d.z;
       spot.copy(o).addScaledVector(d, (-b + Math.sqrt(b * b - a * (o.x * o.x + o.z * o.z - R * R))) / a).multiplyScalar(0.98);
     }
-    splash(spot.x, spot.z, 0.4); cue("drip", { pan: (x / frame.w - 0.5) * 1.2 });
+    splash(spot.x, spot.z, 0.4); note("water touched"); cue("drip", { pan: (x / frame.w - 0.5) * 1.2 });
   }
 
   const drag = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -274,10 +274,36 @@ export function createHall({ renderer, lite, calm, blank }) {
     tile.uLine.value = waiting ? band(t, 0, 1.2) : 1 - band(since, HIT, HIT + 0.35);
     tile.uTurn.value.set(0, GATE.z, -99); tile.uKind.value.set(0, 0); tile.uShade.value = 1; tile.uPar.value.set(0, 0);
     clear();
-    tile.uTint.value.set(1, 1, 1, 0);
+    tile.uTint.value.set(1, 1, 1, 0); tile.uWall.value = 1; chrome.envMapIntensity = 1.25;
+    if (close.hit) { close.hit = false; waves[0] = null; }
     Object.assign(post, { fade: 0, k: mix(0.02, 0.1, walk), bloom: 0.16, ca: 0.6, vig: 1 });
     winter?.update(p, t, dt, { risen, stand, lens: post.k });
     if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2));
+  }
+
+  const close = { hit: false, at: -99 };
+  function updateEnd(p, t, dt, pointer, seam) {
+    const s = 1.15, floorAt = FLOOR_Y + 0.889 * s, go = Math.max(0, p), fov = mix(narrow ? 50 : 43.5, narrow ? 58 : 41, ease(band(go, 0.3, 0.8)));
+    const far_ = (1.9 * s) / (2 * (seam.h || 0.25) * Math.tan((fov * Math.PI) / 360)), near_ = narrow ? 6.4 : 6.2, d = mix(Math.min(far_, 11.4), near_, ease(band(go, 0.26, 0.9)));
+    const fall = ease(band(go, 0.3, 0.78)), sink = ease(band(go, 0.74, 1)), top = floorAt + 1.7, y = mix(top, floorAt, fall) - sink * 1.02 * s + (calm ? 0 : Math.sin(t * 0.7) * 0.012);
+    const held = 1 - ease(band(go, 0.24, 0.6)), eyeAt = mix(-1.05, top, held);
+    clear(); word.forEach((g) => { g.visible = g === mark; });
+    mark.scale.setScalar(s); mark.position.set(0, y, GATE.z);
+    mark.rotation.set((pointer.y * 0.08 + 0.1 * Math.sin(fall * Math.PI)) * (1 - held), (calm ? 0 : Math.sin(t * 0.3) * 0.05 + pointer.x * 0.12) * (1 - held) + sink * 0.12, 0);
+    aim(camera, { pos: V3(0, eyeAt, GATE.z + d), look: V3(0, mix(-0.95, top, held), GATE.z), fov }, pointer, 0.1 * (1 - held));
+    const touching = go > 0.775;
+    if (touching && !close.hit) { close.hit = true; close.at = t; waves[0] = { x: 0, z: GATE.z, power: 0.5, at: performance.now(), speed: 0.62, reach: 22 }; if (p > 0) cue("settle"); }
+    if (!touching && close.hit && go < 0.74) { close.hit = false; waves[0] = null; }
+    const since = close.hit ? t - close.at : 0;
+    runWaves();
+    pulse.a = 0;
+    sea.uTime.value = t; sea.uDim.value = 0; sea.uMask.value = 1;
+    tile.uLine.value = 0.8 * ease(band(go, 0.2, 0.5)) * (1 - ease(band(since, 0.4, 3.4))); tile.uWall.value = 0;
+    tile.uTurn.value.set(0, GATE.z, -99); tile.uKind.value.set(0, 0); tile.uShade.value = 1; tile.uTint.value.set(1, 1, 1, 0);
+    if (!close.hit) sea.uWaves.value[0].set(0, 0, -99, 0);
+    chrome.envMapIntensity = mix(1.25, 0.34, ease(band(since, 0.5, 4)));
+    Object.assign(post, { fade: 0, k: 0.02, bloom: 0.22, ca: 0.4, vig: 1 });
+    updateEnv(low.set(0, -0.3, -2));
   }
 
   const guests = [];
@@ -297,7 +323,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     floor.userData.resize(w, h, dpr);
   }
   return {
-    scene, camera, guests, letters: word, post, pulse, sea, tile, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, resize,
+    scene, camera, guests, letters: word, post, pulse, sea, tile, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, update: (seg, p, t, dt, pointer) => updateEnd(p, t, dt, pointer, seam), resize,
     get winter() { return winter; },
     set winter(it) { winter = it; },
     get narrow() { return narrow; },

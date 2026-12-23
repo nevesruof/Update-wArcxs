@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=26";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -123,7 +123,7 @@ const decoder = (() => {
   const tasks = new Map();
   const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
   function open() {
-    worker = new Worker(new URL("./mesh-worker.js?v=25", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=26", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const { resolve, args } = tasks.get(id);
       tasks.delete(id);
@@ -216,6 +216,31 @@ export const NOISE = `
     return mix(mix(hash21(i), hash21(i + vec2(1,0)), f.x), mix(hash21(i + vec2(0,1)), hash21(i + vec2(1,1)), f.x), f.y); }
   float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a*vnoise(p); p = p*2.03 + 17.1; a *= 0.5; } return v; }`;
 
+export function walnut(k = 1) {
+  const wood = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0 });
+  wood.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt;").replace("#include <begin_vertex>", `#include <begin_vertex>\nvAt = (modelMatrix*vec4(position, 1.0)).xyz*${k.toFixed(4)};`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vAt;\n${NOISE}`)
+      .replace("#include <color_fragment>", `
+        float board = floor((vAt.z + 3.0)/0.235), off = hash21(vec2(board, 4.0))*40.0;
+        float along = vAt.x + off, across = vAt.z + vAt.y;
+        float bow = (fbm(vec2(along*1.3, across*4.0 + off)) - 0.5)*0.16 + (vnoise(vec2(along*5.0, across*12.0)) - 0.5)*0.012;
+        float rings = (across + bow)*46.0, year = fract(rings);
+        float late = smoothstep(0.0, 0.72, year)*smoothstep(1.0, 0.9, year);
+        float fibre = vnoise(vec2(along*9.0, (across + bow*0.7)*620.0)), fleck = vnoise(vec2(along*60.0, across*900.0));
+        float pore = smoothstep(0.7, 0.86, vnoise(vec2(along*34.0, (across + bow*0.5)*1150.0)));
+        float wide = clamp(length(fwidth(vAt.xz))*420.0 - 0.35, 0.0, 1.0);
+        vec3 base = mix(vec3(0.155, 0.083, 0.041), vec3(0.06, 0.029, 0.014), late*0.62 + 0.2*fbm(vec2(along*2.0, across*9.0)));
+        base *= 0.84 + 0.22*mix(fibre, 0.5, wide) + 0.1*mix(fleck, 0.5, wide);
+        base *= (0.78 + 0.44*hash21(vec2(board, 9.0)))*(1.0 - 0.5*mix(pore, 0.12, wide));
+        float gap = abs(fract((vAt.z + 3.0)/0.235) - 0.5);
+        diffuseColor.rgb = base*(1.0 - 0.8*smoothstep(0.4955, 0.4985, gap));`)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness + 0.2*pore + 0.08*late;");
+  };
+  wood.customProgramCacheKey = () => `walnut${k}`;
+  return wood;
+}
+
 const sight = new THREE.Frustum(), lens = new THREE.Matrix4();
 export function mirrorFloor({ w, d, y = 0, ground, uniforms = {}, scale = 0.5, strength = 1, tint = [1, 1, 1] }) {
   const floor = new Reflector(new THREE.PlaneGeometry(w, d), {
@@ -307,6 +332,7 @@ export function aim(camera, view, pointer, drift = 0, shiftX = 0, shiftY = 0) {
 export const cue = (name, options) => window.takeSound?.play(name, options);
 export const hold = (name, amount) => window.takeSound?.hold(name, amount);
 export const scatter = (amount) => window.takeSound?.scatter(amount);
+export const note = (text) => window.takeTrail?.note(text);
 export function crossing() {
   let was = -1, now = -1;
   return { move(q) { was = now; now = q; return was < 0 ? 0 : Math.abs(now - was); }, up: (at) => was >= 0 && now - was < 0.08 && was < at && now >= at };

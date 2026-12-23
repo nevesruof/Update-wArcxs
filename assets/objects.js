@@ -1,10 +1,18 @@
-import * as THREE from "./vendor/three-r170.js?v=25";
-import { Path, V3, aim, band, bakeEnv, clamp, ease, ease2, fit, lightCard, loadModel, modelUrl, sharedModel, NOISE, rbox, tall, wordTexture } from "./kit.js?v=25";
-import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=25";
+import * as THREE from "./vendor/three-r170.js?v=26";
+import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, fit, lightCard, loadModel, mix, modelUrl, note, sharedModel, NOISE, rbox, tall, view as frame, wordTexture } from "./kit.js?v=26";
+import { copyPorsche, loadPorsche, LENGTH, PROFILE } from "./porsche.js?v=26";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 11, SUN = 7.6, SKY = 0.85;
+const LAMPS = new Set(["Object_72", "Object_147", "Object_150"]);
 
-export function createObjects({ renderer, lite, calm, prepare }) {
+const BUTTONS = [
+  [["F-", -0.543, -0.296], ["F+", 0.543, -0.296]], [["RVS", -0.565, -0.132], ["DRK", 0.565, -0.132]], [["OK", -0.582, 0.03], ["FCY", 0.582, 0.03]],
+  [["CRK", -0.659, 0.366], ["WIP", 0.659, 0.366]], [["RAD", -0.8, 0.445], ["DISPLAY", 0.8, 0.445]], [["HB", -0.944, 0.527], ["PIT", 0.944, 0.527]],
+].flat();
+
+const SCALE = [1, 1.335, 1.5, 2, 2.245, 2.67], HEAD = { arm: 0.4257, at: 0.327 };
+
+export function createObjects({ renderer, lite, calm, prepare, dive }) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 90);
   const post = { bloom: 0.07, k: 0.03, ca: 0.25, vig: 0.4, grain: 0.022, fade: 0 };
@@ -87,28 +95,70 @@ export function createObjects({ renderer, lite, calm, prepare }) {
 
   const pieces = window.takeProfile?.pieces || [];
   const spots = [
-    { block: [3.4, 0.62, 2.5], z: 3.1, yaw: -0.42, word: [0.35, 2.85], load: () => loadModel(modelUrl("ps2")).then((m) => fit(m, 2.85, "x")) },
-    { block: [3.1, 1.05, 1.5], z: 3.0, yaw: 0.34, word: [0, 2.75], load: () => loadModel(modelUrl("hdd")).then(drive) },
+    { block: [3.4, 0.62, 2.5], z: 3.1, yaw: -0.42, word: [0.35, 2.85], load: () => loadModel(modelUrl("ps2")).then(console_) },
+    { block: [3.1, 1.05, 1.5], z: 3.0, yaw: 0.34, word: [0, 2.75], load: () => sharedModel("hdd").then((m) => drive(m.clone(true))) },
     { block: [2.3, 0.95, 2.3], z: 2.9, yaw: -0.3, word: [0, 3.1], dark: true, load: () => loadPorsche().then(steering) },
     { block: null, z: 0, yaw: 0, word: [0, 2.5], load: () => sharedModel("huracan").then((m) => parked(m.clone(true))) },
     { block: [4.4, 0.3, 2.6], z: 2.9, yaw: -Math.PI / 2, word: [0.2, 2.75], load: () => loadPorsche().then(miniature) },
   ];
   const steel = new THREE.MeshStandardMaterial({ color: 0xb9b8b4, metalness: 1, roughness: 0.28 });
   const lathe = (r, h, x, y, z, target) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40), steel); m.position.set(x, y, z); target.add(m); return m; };
-  let arm = null, platter = null;
+  let tray = null, led = null;
+  function console_(model) {
+    const g = fit(model, 2.85, "x"), whole = model.getObjectByName("PS2_Body_M_PS2_Details_0"), { geometry } = whole, { index } = geometry, at = geometry.attributes.position;
+    g.updateMatrixWorld(true);
+    const box = new THREE.Box3(V3(0.238, 0.321, -1.107), V3(1.072, 0.432, 0.012)), v = V3(), inside = new Uint8Array(at.count), lists = [[], []];
+    for (let i = 0; i < at.count; i++) inside[i] = box.containsPoint(v.fromBufferAttribute(at, i).applyMatrix4(whole.matrixWorld)) ? 1 : 0;
+    for (let i = 0; i < index.count; i += 3) { const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]; lists[inside[t[0]] & inside[t[1]] & inside[t[2]]].push(...t); }
+    const [rest, own] = lists.map((list) => { const n = new THREE.BufferGeometry(); Object.entries(geometry.attributes).forEach(([k, a]) => n.setAttribute(k, a)); n.setIndex(list); return n; });
+    const drawer = new THREE.Mesh(own, whole.material), slide = new THREE.Group();
+    whole.geometry = rest;
+    drawer.applyMatrix4(whole.matrixWorld);
+    const emblem = new Path2D(document.getElementById("markPath").getAttribute("d"));
+    const label = canvasTexture(768, 768, (c) => {
+      c.translate(384, 384);
+      c.fillStyle = "#d8d0c0"; c.beginPath(); c.arc(0, 0, 384, 0, 7); c.fill();
+      c.save(); c.beginPath(); c.arc(0, 0, 366, 0, 7); c.clip(); c.rotate(-0.12); c.scale(4.3, 4.3); c.fillStyle = "#15120f"; c.fill(emblem, "evenodd"); c.restore();
+      c.strokeStyle = "rgba(20, 16, 12, 0.35)"; c.lineWidth = 2; for (const r of [78, 134]) { c.beginPath(); c.arc(0, 0, r, 0, 7); c.stroke(); }
+    });
+    const shape = new THREE.Shape(), hole = new THREE.Path();
+    shape.absarc(0, 0, 0.38, 0, Math.PI * 2); hole.absarc(0, 0, 0.048, 0, Math.PI * 2, true); shape.holes.push(hole);
+    const face = new THREE.ExtrudeGeometry(shape, { depth: 0.008, bevelEnabled: false, curveSegments: 60 }), uv = face.attributes.uv, p = face.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 0.76 + 0.5, p.getY(i) / 0.76 + 0.5);
+    const disc = new THREE.Mesh(face, [new THREE.MeshStandardMaterial({ map: label, roughness: 0.34, envMapIntensity: 0.8 }), steel]);
+    disc.rotation.x = -Math.PI / 2; disc.position.set(0.655, 0.395, -0.476);
+    slide.add(drawer, disc);
+    led = new THREE.Mesh(new THREE.CircleGeometry(0.0075, 16), new THREE.MeshBasicMaterial({ color: 0x14306a })); led.position.set(1.162, 0.274, 0.0155);
+    g.add(slide, led);
+    tray = { slide, disc };
+    return g;
+  }
+  let hdd = null;
   function drive(model) {
     model.rotation.x = Math.PI / 2;
-    arm = model.getObjectByName("arm"); platter = model.getObjectByName("platter");
-    platter.traverse((o) => { if (o.isMesh && o.material.name === "mirror") { o.material.aoMap = null; o.material.roughness = 0.07; } });
+    const arm = model.getObjectByName("arm"), platter = model.getObjectByName("platter"), body = model.getObjectByName("body");
+    platter.traverse((o) => { if (o.isMesh && o.material.name === "mirror") { o.material = o.material.clone(); o.material.aoMap = null; o.material.roughness = 0.07; } });
+    hdd = { arm, platter, body, spin: 0, pull: 0, angle: 0, want: null, until: 0 };
     return fit(model, 2.75, "x");
   }
   let wheel = null;
   const HUB = V3(0.288, 0.677, 0.259), RAKE = 0.206;
+  const board = { uBack: { value: new THREE.Matrix4() }, uKeys: { value: BUTTONS.map(([, x, y]) => V3(x, y, 0)) } };
+  const backlit = (m) => {
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, board);
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform mat4 uBack; varying vec3 vKey;").replace("#include <fog_vertex>", "#include <fog_vertex>\nvKey = (uBack*modelMatrix*vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec3 uKeys[${BUTTONS.length}]; varying vec3 vKey;`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+          for (int i = 0; i < ${BUTTONS.length}; i++) { vec3 k = uKeys[i]; float d = length(vKey.xy - k.xy); totalEmissiveRadiance += diffuseColor.rgb*(6.0*smoothstep(0.056, 0.05, d) + 2.6*exp(-max(d - 0.05, 0.0)*40.0))*k.z*step(0.6, vKey.z); }`);
+    };
+    return m;
+  };
   function steering(source) {
     const g = new THREE.Group(), part = new THREE.Group(), box = new THREE.Box3(), own = new THREE.Box3();
     source.children.forEach((m) => { if (/steer/i.test(m.material.name)) box.expandByObject(m); });
     box.expandByScalar(0.03);
-    source.children.forEach((m) => { if (!box.containsBox(own.setFromObject(m))) return; const c = m.clone(); c.material = m.material.clone(); c.position.sub(HUB); part.add(c); });
+    source.children.forEach((m) => { if (!box.containsBox(own.setFromObject(m))) return; const c = m.clone(); c.material = backlit(m.material.clone()); c.position.sub(HUB); part.add(c); });
     const flat = new THREE.Group(), column = new THREE.Group();
     part.rotation.y = Math.PI; flat.rotation.x = RAKE; flat.add(part); flat.scale.setScalar(8.6);
     wheel = new THREE.Group(); wheel.add(flat);
@@ -118,22 +168,33 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     lathe(0.05, 1.32, 0, 0.66, -0.25, g); lathe(0.3, 0.05, 0, 0.025, -0.25, g); g.traverse((o) => { if (o.material === steel) o.material = chrome; });
     return g;
   }
+  const beams = { toy: [], mini: [] };
+  const lampOf = (list, o, power, color) => { const m = o.material = o.material.clone(); m.emissive.set(...color); m.emissiveMap = null; m.emissiveIntensity = 0; list.push({ m, power }); };
   function parked(model) {
     const g = fit(model, 4.6, "max"), hung = new THREE.Group();
+    g.traverse((o) => { if (o.isMesh && /drlwhite|xenonhead/.test(o.material.name)) lampOf(beams.toy, o, 6, [1, 0.97, 0.9]); });
     g.rotation.set(Math.PI / 2, 0, 0);
     g.position.y = 0;
     hung.add(g);
+    beams.car = g;
     return hung;
   }
   const MINI = 3.5 / LENGTH;
   function miniature(source) {
     const g = new THREE.Group(), car = copyPorsche(source);
+    car.traverse((o) => { if (o.isMesh && LAMPS.has(o.name)) lampOf(beams.mini, o, 7, [0.92, 0.96, 1]); });
     car.scale.setScalar(MINI);
     g.add(car);
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: { uOn: { value: 0 } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv - 0.5; vec4 v = viewMatrix*modelMatrix*vec4(0.0, 0.0, 0.0, 1.0); v.xy += position.xy*2.6; gl_Position = projectionMatrix*v; }",
+      fragmentShader: "uniform float uOn; varying vec2 vUv; void main(){ float d = length(vUv*vec2(0.55, 1.0)); gl_FragColor = vec4(vec3(0.92, 0.96, 1.0)*uOn*(exp(-d*d*900.0)*3.0 + exp(-d*16.0)*0.55)*smoothstep(0.27, 0.1, d), 1.0); }",
+    }));
+    halo.position.set(-0.74 * MINI, 0.66 * MINI, 1.8 * MINI); halo.userData.flat = true;
+    g.add(halo); beams.halo = halo.material.uniforms.uOn;
     return g;
   }
 
-  let narrow = false, path = null, moved = true, focus = -1;
   spots.forEach((spot, i) => {
     const x = i * STEP, top = spot.block ? spot.block[1] : 0;
     spot.top = V3(x, top, spot.z);
@@ -156,7 +217,7 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   const ready = (i) => {
     const spot = spots[i];
     spot.job ||= spot.load().then(async (g) => {
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+      g.traverse((o) => { if (o.isMesh && !o.userData.flat) o.castShadow = o.receiveShadow = true; });
       await prepare(g, camera, scene);
       spot.stand.add(g);
       moved = true;
@@ -165,14 +226,100 @@ export function createObjects({ renderer, lite, calm, prepare }) {
   };
 
   const turn = { x: 0, v: 0 };
-  function spin(dx) { turn.v = clamp(turn.v + dx * 1.5, -0.25, 0.25); }
+  function spin(dx) { turn.x += dx * 3.6; turn.v = clamp(dx * 1.6, -0.09, 0.09); }
+
+  const acts = spots.map(() => ({ on: false, at: -99, k: 0, met: false }));
+  let clock = 0, dusk = 0, narrow = false, path = null, moved = true, focus = -1, away = 0;
+  const once = (act, at) => { const was = act.last ?? 1e9, now = clock - act.at; return was < at && now >= at; };
+  const steps = [
+    (act, dt, hint) => {
+      if (!tray) return;
+      const was = act.k;
+      act.k = clamp(act.k + (act.on ? dt : -dt) / 1.15);
+      act.spin = act.on ? (act.spin ?? 9) * Math.pow(0.3, dt) : 9;
+      const go = mix(act.k, ease(act.k), 0.6), busy = act.k > 0 && act.k < 1;
+      tray.slide.position.z = 0.82 * go + 0.03 * Math.sin(Math.PI * hint);
+      tray.disc.rotation.z += act.k > 0 && !calm ? act.spin * dt : 0;
+      led.material.color.setRGB(0.12, 0.3, 1.2).multiplyScalar(busy ? 1.5 + 1.5 * Math.sign(Math.sin(clock * 26)) : 0.5 + 2.4 * act.k + 2 * Math.sin(Math.PI * hint));
+      if (was !== act.k || (hint > 0 && hint < 1) || act.spin > 0.02 && act.on) moved = true;
+    },
+    (act, dt) => {
+      if (!hdd || calm) return;
+      hdd.pull *= Math.pow(0.25, dt); hdd.spin += hdd.pull * dt;
+      hdd.platter.rotation.y = clock * 2.6 + hdd.spin;
+      const beat = Math.floor(clock * 1.4), track = (k) => Math.sin(k * 12.9898) * 0.11 - 0.02, k = ease(clamp((clock * 1.4 - beat) * 5));
+      if (clock < hdd.until) hdd.angle += (hdd.want - hdd.angle) * Math.min(1, dt * 26);
+      else { const to = track(beat - 1) + (track(beat) - track(beat - 1)) * k; hdd.angle += (to - hdd.angle) * Math.min(1, dt * 18); }
+      if (Math.abs(hdd.arm.rotation.y - hdd.angle) > 2e-4) { hdd.arm.rotation.y = hdd.angle; moved = true; }
+    },
+    (act, dt, hint) => {
+      const t = clock - act.at, { uKeys, uBack } = board;
+      uKeys.value.forEach((key, i) => {
+        const pair = i >> 1, lit = act.on ? band(t, pair * 0.085, pair * 0.085 + 0.03) * (0.55 + 1.1 * Math.exp(-Math.max(0, t - pair * 0.085) * 7)) : key.z;
+        const press = act.key === i ? 1.6 * Math.exp(-(clock - act.pressed) * 6) : 0;
+        key.z = act.on ? lit + press : Math.max(0, key.z - dt * 3.4);
+        if (pair === 5 && !act.on) key.z = Math.max(key.z, 0.8 * Math.sin(Math.PI * hint));
+      });
+      if (wheel) uBack.value.copy(wheel.matrixWorld).invert();
+      if (act.on) for (let i = 0; i < 6; i++) if (once(act, i * 0.085)) cue("tick", { rate: SCALE[i], pan: 0 });
+    },
+    (act, dt, hint) => {
+      if (!beams.car) return;
+      const t = clock - act.at, back = ease(band(t, 0, 0.62)), shot = 1 - Math.pow(1 - band(t, 0.66, 1.25), 3), home = ease(band(t, 1.2, 3));
+      const y = calm ? 0 : 0.34 * back * (1 - shot) - 0.95 * shot * (1 - home) + 0.05 * Math.sin(hint * Math.PI * 2) * (1 - hint);
+      if (Math.abs(beams.car.position.y - y) > 1e-4) { beams.car.position.y = y; moved = true; }
+      beams.toy.forEach(({ m, power }) => { m.emissiveIntensity = power * (calm ? Math.max(0, 1 - Math.abs(t - 0.8)) : band(t, 0.62, 0.7) * (1 - band(t, 1.7, 2.6))); });
+      if (!calm && once(act, 0.64)) cue("roll");
+    },
+    (act, dt, hint) => {
+      const t = clock - act.at, on = band(t, 0, 0.03) * (1 - band(t, 0.15, 0.24)) + band(t, 0.34, 0.37) * (1 - 0.75 * band(t, 0.5, 0.62)) * (1 - band(t, 2.4, 4));
+      beams.mini.forEach(({ m, power }) => { m.emissiveIntensity = power * Math.max(on, 0.22 * Math.sin(Math.PI * hint)); });
+      if (beams.halo) beams.halo.value = Math.max(on, 0.2 * Math.sin(Math.PI * hint));
+      if (once(act, 0.34)) cue("blink", { rate: 1.335 });
+    },
+  ];
+  const taps = [
+    (act) => { act.on = !act.on; cue(act.on ? "eject" : "insert"); note(act.on ? "tray opened" : "tray closed"); },
+    () => {
+      const { arm, platter } = hdd, at = V3(), axis = new THREE.Plane();
+      axis.setFromNormalAndCoplanarPoint(V3(0, 1, 0).transformDirection(platter.matrixWorld), V3(0, 0.02, 0).applyMatrix4(platter.matrixWorld));
+      const r = ray.ray.intersectPlane(axis, at) ? platter.worldToLocal(at).setY(0).length() : 0.3, D = Math.hypot(arm.position.x - platter.position.x, arm.position.z - platter.position.z);
+      const reach = (x) => Math.acos(clamp((D * D + HEAD.arm ** 2 - x * x) / (2 * D * HEAD.arm), -1, 1));
+      hdd.want = reach(clamp(r, 0.18, 0.43)) - reach(HEAD.at); hdd.until = clock + 2.6; hdd.pull = 9;
+      cue("seek", { rate: 1 + (0.3 - clamp(r, 0.18, 0.43)) }); note("platter read");
+    },
+    (act) => {
+      const at = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(V3(0, 0, 1).transformDirection(wheel.matrixWorld), wheel.getWorldPosition(V3())), V3());
+      const spot = at && wheel.worldToLocal(at), i = act.on && spot ? BUTTONS.findIndex(([, x, y]) => Math.hypot(spot.x - x, spot.y - y) < 0.085) : -1;
+      if (i >= 0) { act.key = i; act.pressed = clock; cue("tick", { rate: SCALE[i >> 1] }); return note(`${BUTTONS[i][0]} pressed`); }
+      act.on = !act.on; act.key = -1;
+      if (!act.on) cue("tick", { rate: 0.5 });
+      note(act.on ? "wheel lit" : "wheel off");
+    },
+    () => { cue("wind"); note("Huracán wound up"); },
+    () => { cue("blink"); note("911 unlocked"); },
+  ];
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), reach = new THREE.Box3();
+  function find(x, y) {
+    const spot = spots[focus];
+    if (away > 0.04 || !spot?.stand.visible || !spot.stand.children.length) return false;
+    ray.setFromCamera(ndc.set((x / frame.w) * 2 - 1, 1 - (y / frame.h) * 2), camera);
+    return ray.ray.intersectsBox(reach.setFromObject(spot.stand).expandByScalar(0.12));
+  }
+  function click(x, y) {
+    if (!find(x, y)) return;
+    const act = acts[focus];
+    if (focus > 2 && clock - act.at < 1.2) return;
+    act.last = -1; act.at = clock; act.met = true;
+    taps[focus](act);
+  }
 
   function plot() {
     const n = narrow, keys = [];
     const shot = (i, a, b) => {
       const from = i * SPAN, x = i * STEP;
       const place = ([dx, y, z], [lx, ly], fov) => ({ pos: V3(x + dx, y, z), look: V3(x + lx, ly, 1.4), fov });
-      keys.push({ p: from + SPAN * (i ? 0.22 : 0.02), ...place(...a), curve: i > 0 }, { p: from + SPAN * (i === 4 ? 0.62 : 0.8), ...place(...b) });
+      keys.push({ p: from + SPAN * (i % 2 ? 0.22 : 0.04), ...place(...a), curve: i > 0 && i !== 2 }, { p: from + SPAN * (i === 4 ? 0.62 : 0.8), ...place(...b) });
     };
     if (n) {
       shot(0, [[-0.8, 2.6, 12.8], [0, 3.35], 46], [[0.6, 2.3, 12.0], [0, 3.3], 46]);
@@ -201,20 +348,45 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     });
   }
 
+  const from = { pos: V3(), turn: new THREE.Quaternion() }, to = { pos: V3(), turn: new THREE.Quaternion(), size: V3() }, frame_ = new THREE.Matrix4(), end = new THREE.Matrix4();
+  function plunge(k) {
+    const model = hdd.body.parent, s = model.scale.x;
+    spots[1].stand.updateMatrixWorld(true);
+    frame_.copy(model.matrixWorld).multiply(end.makeTranslation(hdd.platter.position)).multiply(end.makeScale(1 / s, 1 / s, 1 / s));
+    if (k > 0) {
+      const { pos, look, up, fov } = dive.start(narrow);
+      end.lookAt(pos, look, up).setPosition(pos).premultiply(frame_).decompose(to.pos, to.turn, to.size);
+      from.pos.copy(camera.position); from.turn.copy(camera.quaternion);
+      camera.position.lerpVectors(from.pos, to.pos, k); camera.quaternion.slerpQuaternions(from.turn, to.turn, ease(k));
+      camera.fov = mix(camera.fov, fov, k); camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+    dive.eye.copy(frame_).invert().multiply(camera.matrixWorld); dive.fov = camera.fov;
+  }
+
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
-    const q = Math.max(0, p), at = clamp(Math.floor(q / SPAN), 0, 4), own = clamp((q - at * SPAN) / SPAN);
+    clock = t; away = 0;
+    let q = 0;
+    if (seg === "objects") { q = clamp(p / 0.73) * SPAN * 2 - 1e-6; away = band(p, 0.68, 1); } else q = 2 * SPAN + Math.max(0, p) * (1 - 2 * SPAN);
+    q = Math.max(0, q);
+    const at = clamp(Math.floor(q / SPAN), 0, 4), own = clamp((q - at * SPAN) / SPAN), [low, high] = seg === "objects" ? [0, 1] : [2, 4];
     ready(at); if (own > 0.2 && at < 4) ready(at + 1);
-    if (focus !== at) { focus = at; turn.x = turn.v = 0; moved = true; }
-    turn.x += turn.v; turn.v *= 0.93;
+    if (focus !== at) {
+      if (acts[focus]?.on) Object.assign(acts[focus], { on: false, k: 0 });
+      focus = at; turn.x = turn.v = 0; moved = true;
+    }
+    turn.x += turn.v; turn.v *= Math.pow(0.93, dt * 60);
     if (Math.abs(turn.v) < 1e-4) turn.v = 0;
-    const settle = at === 4 ? 1 - ease(band(own, 0.45, 0.8)) : 1;
+    const act = acts[at], settle = at === 4 ? 1 - ease(band(own, 0.45, 0.8)) : 1;
+    if (!act.met && own > 0.3 && spots[at].stand.children.length) { act.met = true; act.hint = t; }
+    steps.forEach((step, i) => { if (i === at) { step(acts[i], dt, calm ? 0 : band(t - (acts[i].hint ?? -9), 0, 0.7)); acts[i].last = clock - acts[i].at; } });
     spots.forEach((spot, i) => {
-      const seen = i === at || (i === at + 1 && own > 0.5) || (i === at - 1 && own < 0.5);
+      const seen = i >= low && i <= high && (i === at || (i === at + 1 && own > 0.5) || (i === at - 1 && own < 0.5));
       if (seen !== spot.stand.visible) { spot.stand.visible = seen; moved = true; }
       if (!spot.stand.visible) return;
       const swing = calm || i === 4 ? 0 : (clamp((q - i * SPAN) / SPAN, -0.3, 1.3) - 0.5) * (i === 3 ? 0.16 : 0.5);
-      const yaw = spot.yaw + swing + (i === at ? turn.x * 9 * settle : 0);
+      const yaw = spot.yaw + swing + (i === at ? turn.x * settle : 0);
       if (i === 3) {
         if (Math.abs(spot.stand.rotation.z - yaw) > 1e-4) { spot.stand.rotation.z = yaw; moved = true; }
         spot.stand.position.set(3 * STEP, 2.75, 0.02);
@@ -223,25 +395,29 @@ export function createObjects({ renderer, lite, calm, prepare }) {
         if (Math.abs(spot.stand.rotation.y - turned) > 1e-4) { spot.stand.rotation.y = turned; moved = true; }
       }
     });
-    if (at === 1 && arm && !calm) {
-      platter.rotation.y = t * 2.6;
-      const beat = Math.floor(t * 1.4), track = (k) => Math.sin(k * 12.9898) * 0.11 - 0.02, k = ease(clamp((t * 1.4 - beat) * 5));
-      if (k < 1) moved = true;
-      arm.rotation.y = track(beat - 1) + (track(beat) - track(beat - 1)) * k;
-    }
     if (at === 2 && wheel) {
-      const lock = clamp((own - 0.5) * 0.7, -0.35, 0.35) + (calm ? 0 : turn.x * -9);
+      const lock = clamp((own - 0.5) * 0.7, -0.35, 0.35) + (calm ? 0 : -turn.x);
       if (Math.abs(wheel.rotation.z - lock) > 1e-4) { wheel.rotation.z = lock; moved = true; }
     }
 
-    const v = path.at(q);
+    const v = path.at(seg === "objects" ? Math.min(q, SPAN * 1.8) : Math.max(q, SPAN * 2.04));
     if (p < 0) v.pos.z += -p * 1.6;
-    const still = 1 - ease(band(q, 0.86, 0.95));
+    if (acts[0].k > 0) {
+      const lean = ease(acts[0].k) * (1 - ease(band(own, 0.7, 1))), [x, y, z, lx, ly] = narrow ? [0.2, 2, -3.2, 0.25, -1.75] : [0.5, 1.75, -2.6, 0.3, -0.62];
+      v.pos.x += x * lean; v.pos.y += y * lean; v.pos.z += z * lean; v.look.x += lx * lean; v.look.y += ly * lean;
+    }
+    const still = (1 - ease(band(q, 0.86, 0.95))) * (1 - ease(band(away, 0, 0.7)));
     aim(camera, v, pointer, 0.28 * still, narrow ? 0 : -0.045 * still, 0);
+    if (seg === "objects" && hdd) plunge(ease2(away));
 
-    const off = ease2(band(q, 0.9, 0.962));
-    sun.intensity = SUN * (1 - off); sky.intensity = SKY * (1 - off);
-    scene.environmentIntensity = 1 - off;
+    const off = Math.max(ease2(band(q, 0.9, 0.962)), 0.94 * ease(band(away, 0.5, 0.95)));
+    const calls = at === 2 && acts[2].on ? 0.96 : at === 4 && t - acts[4].at < 1.5 ? 0.7 : 0;
+    dusk += (calls - dusk) * Math.min(1, dt * (calls ? 9 : 2.6));
+    document.documentElement.classList.toggle("dusk", dusk > 0.4);
+    const day = (1 - off) * (1 - dusk);
+    sun.intensity = SUN * day; sky.intensity = SKY * day;
+    scene.environmentIntensity = (1 - off) * (1 - 0.8 * dusk);
+    post.bloom = mix(0.07, 0.3, dusk);
     if (moved) {
       const x = at * STEP;
       sun.target.position.set(x, 1.6, 1.6); sun.target.updateMatrixWorld();
@@ -256,5 +432,5 @@ export function createObjects({ renderer, lite, calm, prepare }) {
     plot();
   }
   ready(0);
-  return { scene, camera, post, update, resize, spin, get ready() { return Boolean(spots[0].stand.children.length); }, loadAll: () => Promise.all(spots.map((_, i) => ready(i))) };
+  return { scene, camera, post, update, resize, spin, click, hover: find, get ready() { return Boolean(spots[0].stand.children.length); }, loadAll: () => Promise.all(spots.map((_, i) => ready(i))) };
 }
