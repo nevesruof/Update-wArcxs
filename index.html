@@ -15,11 +15,11 @@
 <meta name="take-car" content="car.glb?v=5675ab47">
 <link rel="apple-touch-icon" href="/assets/mark-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="modulepreload" href="/assets/stage.js?v=26">
-<link rel="modulepreload" href="/assets/kit.js?v=26">
-<link rel="modulepreload" href="/assets/hall.js?v=26">
-<link rel="modulepreload" href="/assets/cut.js?v=26">
-<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=26">
+<link rel="modulepreload" href="/assets/stage.js?v=27">
+<link rel="modulepreload" href="/assets/kit.js?v=27">
+<link rel="modulepreload" href="/assets/hall.js?v=27">
+<link rel="modulepreload" href="/assets/cut.js?v=27">
+<link rel="modulepreload" href="/assets/vendor/three-r170.js?v=27">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Geist+Mono:wght@400;500&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap" rel="stylesheet">
@@ -216,7 +216,7 @@ html.links-ready main .dive-links a { pointer-events: auto; cursor: pointer; }
 .dive-base a { color: var(--ink); }
 .end-base { position: absolute; left: 0; right: 0; bottom: calc(var(--edge) * 1.6 + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 26px; font-size: 11.5px; transition: opacity 1.4s 1.2s; }
 .end-base a { border-bottom: 1px solid var(--line); padding: 12px 0 4px; }
-section:not([data-in]) .end-base { opacity: 0; transition: opacity 0.3s; }
+:is(section:not([data-in]), html:not(.over)) .end-base { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
 html.links-ready .dive-base { opacity: 1; pointer-events: auto; }
 html.stage-off :is(.objects, .evidence, .garage, .end) { display: none; }
 html.stage-off #deskText { position: absolute; inset: 90px var(--edge) var(--base); width: auto; height: auto; clip: auto; white-space: normal; overflow: auto; columns: 2 320px; column-gap: 40px; font-size: 14px; line-height: 1.5; pointer-events: auto; }
@@ -468,7 +468,8 @@ html.stage-on .ign-art.drawn { opacity: 0; }
 
   <section class="end" id="end" data-scene="end" data-h="4.4" data-more>
     <div class="pin">
-      <p class="end-base mono" data-ui><a href="#contact">links</a><a href="#top" id="again">back to the surface</a></p>
+      <h2 class="sr">That’s all.</h2>
+      <p class="end-base mono" data-ui><a href="#contact">links</a><a href="#top" id="again">back to the top</a></p>
     </div>
   </section>
 </main>
@@ -522,7 +523,7 @@ html.stage-on .ign-art.drawn { opacity: 0; }
     { id: "ps2", word: "PS2", name: "PlayStation 2", note: "Sony, 2000, the tray still opens", by: "Ilgis (Dolgov) Fatykhov", href: "https://sketchfab.com/3d-models/sony-playstation-2-b53f858aa1584229a7f906239fc158a2", license: "CC BY 4.0" },
     { id: "hdd", word: "HDD", name: "3.5-inch hard drive", note: "opened, the arm goes where you touch" },
     { id: "wheel", word: "WHEEL", name: "911 GT3 R steering wheel", note: "Porsche, the buttons still light up", by: "vecarz", href: "https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211", license: "CC BY-NC-SA 4.0" },
-    { id: "huracan", word: "HURACÁN", name: "Huracán GT3", note: "Lamborghini, 1:18, pull-back", by: "SDC", href: "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-squadra-corse-sdc-648132e9899844c69b89afb1f1585353", license: "CC BY 4.0" },
+    { id: "huracan", word: "HURACÁN", name: "Huracán GT3", note: "Lamborghini, 1:18", by: "SDC", href: "https://sketchfab.com/3d-models/lamborghini-huracan-gt3-squadra-corse-sdc-648132e9899844c69b89afb1f1585353", license: "CC BY 4.0" },
     { id: "porsche", word: "911", name: "911 GT3 R", note: "Porsche, 1:18, for now", by: "vecarz", href: "https://sketchfab.com/3d-models/porsche-992-gt3-r-wwwvecarzcom-e9ca2851f3e140dc85c3d50e6f746211", license: "CC BY-NC-SA 4.0" }
   ],
   letter: {
@@ -783,17 +784,16 @@ const sfx = (() => {
     seek: { in: "touch", at: [3.51, 4.13, 4.75], long: 0.5, vary: 0.04, rest: 0.09 },
     tick: { in: "touch", at: 5.37, long: 0.7, rest: 0.03 },
     blink: { in: "touch", at: 6.19, long: 1.2, rest: 0.1 },
-    wind: { in: "touch", at: 7.51, long: 0.9, rest: 0.4 },
-    roll: { in: "touch", at: 8.53, long: 1.7, rest: 0.4 },
-    unroll: { in: "touch", at: 10.35, long: 1.6, rest: 0.3 },
-    erase: { in: "touch", at: 12.07, long: 1.6, rest: 0.4 },
-    switch: { in: "touch", at: 13.79, long: 0.6, rest: 0.3 },
-    low: { in: "touch", at: 14.51, long: 3, rest: 0.06 },
-    chime: { in: "touch", at: 17.63, long: 2.6, rest: 0.06 },
-    drum: { in: "touch", at: 20.35, long: 2.4, rest: 0.06 },
-    vibe: { in: "touch", at: 22.87, long: 2.7, rest: 0.06 },
-    glass: { in: "touch", at: 25.69, long: 2.6, rest: 0.06 },
-    settle: { in: "touch", at: 28.41, long: 7.4, scene: true, rest: 5 },
+    unroll: { in: "touch", at: 7.51, long: 1.6, rest: 0.3 },
+    erase: { in: "touch", at: 9.23, long: 1.6, rest: 0.4 },
+    switch: { in: "touch", at: 10.95, long: 0.6, rest: 0.3 },
+    low: { in: "touch", at: 11.67, long: 3, rest: 0.06 },
+    chime: { in: "touch", at: 14.79, long: 2.6, rest: 0.06 },
+    drum: { in: "touch", at: 17.51, long: 2.4, rest: 0.06 },
+    vibe: { in: "touch", at: 20.03, long: 2.7, rest: 0.06 },
+    glass: { in: "touch", at: 22.85, long: 2.6, rest: 0.06 },
+    drift: { in: "touch", at: 25.57, long: 4.9, rest: 2 },
+    coin: { in: "touch", at: 30.59, long: 6.9, scene: true, rest: 3 },
   };
 
   const MARK = 0.05, files = { sign: null, rest: null, touch: null }, asked = {}, live = new Set(), last = new Map();
@@ -804,7 +804,7 @@ const sfx = (() => {
 
   // cada navegador le agrega otro silencio al principio del mp3, por eso el archivo trae una marca y de ahi mido
   function load(name) {
-    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=26`)
+    return (asked[name] ||= fetch(`/assets/sound/${name}.mp3?v=27`)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
       .then((bytes) => new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 48000).decodeAudioData(bytes))
       .then((buffer) => {
@@ -1773,7 +1773,7 @@ function measure() {
   flow.dirty = false;
 }
 const captionRange = {
-  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.62], evidence: [0.1, 0.84], shelf: [0.02, 0.83], garage: [0.076, 0.947], listening: [0.08, 0.9], desk: [0, 1], links: [0.79, 1.1], end: [0.93, 1.1]
+  kv: [0, 0.34], skell: [0.12, 0.7], objects: [0.02, 0.62], evidence: [0.1, 0.84], shelf: [0.02, 0.83], garage: [0.076, 0.947], listening: [0.08, 0.9], desk: [0, 1], links: [0.79, 1.1], end: [0.7, 1.1]
 };
 const partOf = (name) => ({ shelf: "objects", end: "links" })[name] || name;
 const roomNames = { kv: "take", skell: "skell client", games: "games", objects: "objects", evidence: "evidence", garage: "garage", listening: "music", desk: "desk", links: "links" };
@@ -2110,6 +2110,6 @@ function init() {
   runIgnition(startMusic);
 }
 init();</script>
-<script type="module" src="/assets/stage.js?v=26"></script>
+<script type="module" src="/assets/stage.js?v=27"></script>
 </body>
 </html>

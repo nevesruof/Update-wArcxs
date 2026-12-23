@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { GLTFLoader, Reflector } from "./vendor/three-r170.js?v=27";
 
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -123,7 +123,7 @@ const decoder = (() => {
   const tasks = new Map();
   const local = async (args) => (await import("./vendor/meshopt-r170.js")).MeshoptDecoder.decodeGltfBufferAsync(...args);
   function open() {
-    worker = new Worker(new URL("./mesh-worker.js?v=26", import.meta.url), { type: "module" });
+    worker = new Worker(new URL("./mesh-worker.js?v=27", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { id, bytes } }) => {
       const { resolve, args } = tasks.get(id);
       tasks.delete(id);

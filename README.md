@@ -17,12 +17,13 @@ Cada sala se abre desde un objeto de la anterior.
 | `listening` | La funda del disco, tan alta como la pantalla, de pie sobre el agua de `kv`; la pared toma el color de la portada y el disco asoma por arriba, girando si suena algo. Al terminar cada canción la funda cae al agua y detrás está la siguiente | La última funda es la que está sobre el escritorio |
 | `desk` | Escritorio con lo de Take: un plano del 911, la hoja donde salió el emblema de Skell, el disquete de ForgeLauncher, una etiqueta de evidencia por los screenshares y un listado impreso con el código de esta página; además uses, foto y estado de Discord, capturas, carta, vinilo y cuaderno. Los papeles se arrastran y se apilan. Un asistente con la hora de la ciudad y la canción, y un tablero de paletas que va pasando la canción, el juego y lo que hay en construcción. En las tres pantallas, el 911 en blanco. La lámpara está encendida si Take está conectado en Discord, y por la ventana entra la luz que hay a esa hora en la Ciudad de México | La cámara se sienta frente al monitor, que está bloqueado |
 | `links` | Inicio de sesión: la hora detrás del coche, la foto de Discord, una contraseña que se escribe sola (solo existe su largo) mientras bajan las teclas del teclado, y el emblema recortado en el vidrio como puerta. Dentro hay una terminal flotando, y de ella salen volando los enlaces hasta quedar uno debajo de otro | La cámara vuelve a salir por el emblema |
-| `end` | El vidrio se cierra, se apagan las pantallas y la lámpara, y lo último encendido es el emblema, que baja despacio al agua de `kv`. La onda que en la entrada encendía la pared aquí se lleva la luz | De vuelta a la superficie |
+| `end` | El vidrio se cierra, se apagan las pantallas y la lámpara, y el emblema sale del monitor, gira y cae al suelo como una moneda: rebota, baila sobre el canto y se queda quieto. La luz cruza la piedra y aparece «That’s All.», incrustado en el suelo a su lado | De vuelta al principio |
 
 ## Archivos
 - `index.html`: HTML, CSS, datos en vivo (Discord, Stats.fm, juegos, letras, reproductor), sonido y scroll. `profile` tiene los textos; `captionRange` y `data-h` controlan cuándo aparece cada texto y cuánto mide cada sección. `standAt` es el punto de cada sala al que lleva el menú.
 - `assets/stage.js`: el director. Decide qué sala se ve en cada punto del scroll, mezcla dos cuando hay transición (`plan`) y aplica bloom, lente y color. `peek` pone otra sala en el cuadro del menú sin mover la página.
-- `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `evidence.js`, `garage.js`, `desk.js`: una sala por archivo (`shelf` sale de `objects.js` y `end`, de `desk.js` y `hall.js`). Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`.
+- `assets/hall.js`, `skell.js`, `games.js`, `objects.js`, `evidence.js`, `garage.js`, `desk.js`, `last.js`: una sala por archivo (`shelf` sale de `objects.js` y `end`, de `desk.js` y `last.js`). Todas devuelven `scene`, `camera`, `post`, `update(sección, p, t, dt, puntero)` y `resize`. Si algo puede quedar encendido o a medio gesto, la sala devuelve también `leave`, y `stage.js` la llama al salir.
+- `assets/fall.bin`: la caída del emblema, 60 posiciones por segundo. Sale de una simulación de cuerpo rígido (`scripts/coin.c`, con el contorno real en `coin.txt`), y la sombra, el reflejo y el sonido usan esa misma trayectoria.
 - `assets/cut.js`: convierte los trazos de `index.html` (emblema y letras) en las piezas de cromo. El encabezado y el 3D salen del mismo dibujo.
 - `assets/things.js`: los objetos del escritorio, el asistente y el tablero. `LEFT` dice dónde está cada cosa, en ancho y en vertical.
 - `assets/blocks.js`: la pared de bloques. Es la misma malla al final de Skell y al principio de los juegos, por eso el corte no se nota.
@@ -51,7 +52,7 @@ node scripts/vendor.mjs
 - `api/` y `lib/`: funciones de Vercel. `api/image.js` es necesario para usar imágenes externas como texturas.
 
 ## Lo que se toca
-- Galería (`steps` y `taps` en `objects.js`): la PS2 abre la bandeja, con un disco de Take dentro; en el disco duro el brazo va a donde se toca; el volante enciende sus botones y después cada uno se puede pulsar; el Huracán es de fricción; el 911 responde como con la llave. La primera vez que un objeto queda en pantalla hace un amago de su gesto, y esa es toda la instrucción.
+- Galería (`steps` y `taps` en `objects.js`): la PS2 abre la bandeja, con un disco de Take dentro; en el disco duro el brazo va a donde se toca; el volante enciende sus botones y después cada uno se puede pulsar; el Huracán derrapa por la pared, deja la goma marcada y vuelve a su sitio (`DRIFT` son los puntos de la ruta: segundo, x, y, giro); el 911 se vuelve hacia quien lo toca y enciende sus faros, con la luz calculada desde donde están las lentes (`LENS`, en `porsche.js`). La primera vez que un objeto queda en pantalla hace un amago de su gesto, y esa es toda la instrucción.
 - 911 desarmado (`NAMES` y `swing` en `garage.js`): nombre, sonido, nota y movimiento de cada pieza.
 - Rastro (`trail` en `index.html`): salas abiertas, gestos y entradas usadas, con su hora. Vive en `localStorage`, no se envía a ningún sitio y no guarda nada más. `trail.note("…")` escribe una línea.
 
@@ -73,9 +74,9 @@ Todo sale de grabaciones reales y de cinco materiales: cromo (vibráfono tocado 
 | El 911 desarmado | Un tambor de freno con arco que suena mientras las piezas se mueven |
 | Escritorio y carta | Papel, tablero (solo la primera vez o al tocarlo) y teclas de la contraseña |
 | Menú y capturas | Dos notas que suben al abrir y bajan al cerrar |
-| Objetos y disco | Lo que hace cada mecanismo: la bandeja, el brazo que busca, los botones, la cuerda |
+| Objetos y disco | Lo que hace cada mecanismo: la bandeja, el brazo que busca, los botones, la goma del Huracán, que sigue lo que resbala el eje de atrás |
 | Piezas del 911 | Una nota del acorde por pieza, con el material de cada una: tambor de freno para los frenos, copa para los vidrios y las luces, campana para las ruedas, vibráfono para puertas, alerón, volante y asiento, gong para la carrocería y el chasis |
-| Final | El re más grave y una gota |
+| Final | Cromo contra piedra, un golpe por cada contacto de la simulación, y el re más grave cuando la frase queda escrita |
 
 La galería blanca solo suena si se toca algo, a propósito. Con una canción puesta se callan las notas y lo demás baja a la mitad. `SOUNDS`, en `index.html`, dice dónde empieza cada sonido dentro de su archivo, cada cuánto puede repetirse (`rest`) y cuánto varía. Quien entra sin sonido no descarga ni `rest.mp3` ni `touch.mp3`, y este último espera a que falte poco para la galería.
 

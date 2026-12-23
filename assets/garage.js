@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { Path, V3, aim, band, bakeEnv, clamp, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, note, NOISE, view as frame } from "./kit.js?v=26";
-import { loadPorsche, PROFILE } from "./porsche.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { Path, V3, aim, band, bakeEnv, clamp, crossing, cue, ease, ease2, hold, hump, lightCard, mirrorFloor, mix, note, NOISE, view as frame } from "./kit.js?v=27";
+import { LENS, loadPorsche, PROFILE } from "./porsche.js?v=27";
 
 const H = 3.6, PERIOD = 3.2, SIDE = 5.4;
 const TALL = 10.8, HOLD = [0.66 * 8.2, 0.765 * 8.2 + TALL - 8.2];
@@ -107,7 +107,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
         float dash = smoothstep(0.075, 0.06, abs(abs(p.x) - 2.55))*smoothstep(1.35, 1.3, abs(mod(q.y, ${(PERIOD * 2).toFixed(2)}) - ${PERIOD.toFixed(2)}));
         c += vec3(0.3)*dash*(0.55 + 0.45*grit)*min(uCross + uLong*0.7, 1.0)*exp(-abs(p.z)*0.07);
         for (int i = 0; i < 2; i++) {
-          vec2 d = p.xz - vec2(i == 0 ? 0.74 : -0.74, 2.05);
+          vec2 d = p.xz - vec2(i == 0 ? ${LENS.x} : ${-LENS.x}, ${LENS.z});
           if (d.y > 0.0) { float s = d.x/(d.y + 0.35); c += vec3(0.95, 0.97, 1.0)*uLamp*0.32*exp(-s*s*5.0)*exp(-d.y*0.24)*smoothstep(0.0, 3.2, d.y)*(0.35 + 0.9*grit); }
         }
         float back = uGo - 2.35 - p.z;
@@ -141,7 +141,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     cross.instanceMatrix.needsUpdate = dashes.instanceMatrix.needsUpdate = true;
   }
 
-  const beams = [-0.74, 0.74].map((x) => {
+  const beams = [-LENS.x, LENS.x].map((x) => {
     const g = new THREE.CylinderGeometry(0.09, 1.9, 9, 40, 1, true);
     g.rotateX(-Math.PI / 2); g.translate(0, 0, 4.5);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
@@ -149,7 +149,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
       vertexShader: "varying vec3 vN, vV; varying float vL; void main(){ vL = position.z/9.0; vec4 w = modelMatrix*vec4(position, 1.0); vN = normalize(mat3(modelMatrix)*normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }",
       fragmentShader: "uniform float uLamp; varying vec3 vN, vV; varying float vL; void main(){ float k = pow(abs(dot(normalize(vN), normalize(vV))), 2.4); gl_FragColor = vec4(vec3(0.9, 0.95, 1.0)*k*uLamp*0.055*pow(max(1.0 - vL, 0.0), 2.6), 1.0); }",
     }));
-    m.position.set(x, 0.66, 2.0); m.rotation.x = 0.045;
+    m.position.set(x, LENS.y, LENS.z); m.rotation.x = 0.045;
     scene.add(m);
     return m;
   });
@@ -327,7 +327,7 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     g.traverse((o) => {
       const plain = o.userData.plain;
       if (!plain) return;
-      if (on && !twins.has(plain)) { const twin = plain.clone(); twin.userData = { own: { ...own, uHot: /_Disc$/.test(plain.name) ? own.uHot : rest.uHot } }; twin.onBeforeCompile = inject; twins.set(plain, twin); }
+      if (on && !twins.has(plain)) { const twin = plain.clone(); twin.userData = { power: plain.userData.power, own: { ...own, uHot: /_Disc$/.test(plain.name) ? own.uHot : rest.uHot } }; twin.onBeforeCompile = inject; twins.set(plain, twin); }
       o.material = on ? twins.get(plain) : plain;
     });
   }
@@ -396,10 +396,22 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
         if (g.userData.hub) g.userData.hub.rotation.x += 17 * Math.exp(-age * 0.9) * dt;
       }
       const lit = part === "front" ? 7 * (hump(age, 0, 0.03, 0.12, 0.2) + hump(age, 0.3, 0.33, 0.9, 2.4)) : part === "rear" ? 2.4 * hump(age, 0, 0.05, 1.2, 2.6) : -1;
-      if (lit >= 0) g.userData.twins.forEach((m) => { m.emissiveIntensity = lit; });
-      if (!mine && own.uHit.value < 0.004 && age > 2.4 && Math.abs(kick) < 0.002) { dress(g, false); g.rotation.set(0, 0, 0); }
+      if (lit >= 0) g.userData.twins.forEach((m) => { m.emissiveIntensity = lit * near * (m.userData.power ?? 7) / 7; });
+      if (!mine && own.uHit.value < 0.004 && (age > 2.4 || !near) && Math.abs(kick) < 0.002) { dress(g, false); g.rotation.set(0, 0, 0); }
     }
     if (touched.name) light.uFill.value *= 0.42;
+  }
+  function leave() {
+    touched.name = ""; name("");
+    orbit.a = orbit.v = apart = 0;
+    for (const g of Object.values(groups)) {
+      if (!g.userData.on) continue;
+      g.userData.own.uHit.value = g.userData.own.uHot.value = g.userData.kick = 0;
+      g.rotation.set(0, 0, 0);
+      dress(g, false);
+    }
+    hold("bow", 0);
+    document.documentElement.classList.remove("apart");
   }
   function spin(dx) { if (apart > 0.92) { orbit.a -= dx * 3; orbit.v = clamp(dx * -1.2, -0.07, 0.07); } }
 
@@ -495,5 +507,5 @@ export function createGarage({ renderer, lite, calm, prepare, markGeometry }) {
     floor.userData.resize(w, h, dpr);
     plot();
   }
-  return { scene, camera, post, update, resize, doorAt, spin, click, hover, get ready() { return ready; } };
+  return { scene, camera, post, update, resize, doorAt, spin, click, leave, hover, get ready() { return ready; } };
 }

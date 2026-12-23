@@ -1,8 +1,8 @@
-import * as THREE from "./vendor/three-r170.js?v=26";
-import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, note, rbox, tall, view as frame, walnut } from "./kit.js?v=26";
-import { createThings } from "./things.js?v=26";
-import { AT, createLock } from "./lock.js?v=26";
-import { CMD, createLinks, K as INNER } from "./portal.js?v=26";
+import * as THREE from "./vendor/three-r170.js?v=27";
+import { Path, V3, aim, asset, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, lightCard, minute, mix, mono, note, rbox, tall, view as frame, walnut } from "./kit.js?v=27";
+import { createThings } from "./things.js?v=27";
+import { AT, createLock } from "./lock.js?v=27";
+import { CMD, createLinks, K as INNER } from "./portal.js?v=27";
 
 const html = document.documentElement;
 const SCREEN = { w: 1.05, h: 0.536, y: 0.47, z: -0.52 };
