@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=23";
-import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=23";
+import * as THREE from "./vendor/three-r170.js?v=24";
+import { asset, band, canvasTexture, clamp, cue, ease, ease2, mix, mono, tall } from "./kit.js?v=24";
 
 export const AT = {
   lift: [0.04, 0.135], face: [0.1, 0.175], words: [0.125, 0.19], field: [0.165, 0.205], type: [0.215, 0.38], send: [0.4, 0.47], open: [0.462, 0.595], cross: 0.6,

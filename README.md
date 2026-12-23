@@ -47,7 +47,7 @@ node scripts/vendor.mjs
 - `api/` y `lib/`: funciones de Vercel. `api/image.js` es necesario para usar imágenes externas como texturas.
 
 ## Edición de invierno
-Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro salta de las letras grandes al logo del encabezado. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
+Del 1 de diciembre al 6 de enero, con la fecha de Ciudad de México (`takeSeason` en `index.html`), la T lleva un gorro, nieva en `kv` y el tablero cuenta los días que faltan. Al bajar, el gorro se despega de la T grande y vuela hasta el logo del encabezado; al subir hace el camino de vuelta. Fuera de esas fechas no se descarga nada de esto. La tela es una simulación hecha para esta página.
 
 ## El bot
 La presencia, los juegos y las horas vienen de un bot propio. La página nunca le habla directo: `api/presence.js` y `api/activity.js` leen su `/api/presence` y su `/api/history`, y la caché de Vercel responde a los demás visitantes. Qué es un juego, qué es ruido y cuántas horas van lo decide el bot; aquí solo se busca la imagen.

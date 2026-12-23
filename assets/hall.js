@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=23";
-import { cutPath } from "./cut.js?v=23";
-import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=23";
+import * as THREE from "./vendor/three-r170.js?v=24";
+import { cutPath } from "./cut.js?v=24";
+import { Path, V3, aim, band, ease2, easeOut, lightCard, mirrorFloor, mix, cue, view as frame } from "./kit.js?v=24";
 
 export const R = 10, COLS = 46, ROWH = 0.95, FLOOR_Y = -2.15, SPLIT = COLS * 3, TW = (Math.PI * 2 * R) / SPLIT;
 export const FRAME = { h: 23 * (ROWH / 2), w: (23 * (ROWH / 2) * 16) / 9 };
@@ -217,6 +217,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   const drag = { x: 0, y: 0, vx: 0, vy: 0 };
   function spin(dx, dy) { drag.vx = dx * 6; drag.vy = dy * 4; drag.x += dx * 6; drag.y += dy * 4; }
 
+  const stand = new THREE.Group();
   let winter = null, risen = 0;
   const low = V3(), overshoot = (k) => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
   function updateKv(p, t, dt, pointer, lit) {
@@ -226,17 +227,21 @@ export function createHall({ renderer, lite, calm, blank }) {
     drag.vx *= 0.94; drag.vy *= 0.94;
     drag.x = (drag.x + drag.vx * dt * 3) * 0.975; drag.y = (drag.y + drag.vy * dt * 3) * 0.95;
     const breath = (i) => (calm ? 0 : Math.sin(t * 0.6 + i * 1.3) * 0.02);
+    const pose = (g, i, k) => {
+      const a = slot(i);
+      g.scale.setScalar(size);
+      g.position.set(a.x, mix(FLOOR_Y - 1.1 * size, a.y + breath(i), k), a.z);
+      g.rotation.set((1 - k) * -0.7 + pointer.y * 0.1 + drag.y * 0.5, a.yaw + (1 - k) * 0.7 + pointer.x * 0.16 + drag.x * 0.5, 0);
+    };
 
     [0, 2, 3].forEach((i, n) => {
       const g = word[i], a = slot(i), from = HIT + 0.42 + n * 0.2;
       const up = waiting ? 0 : overshoot(band(since, from, from + 1.9)), gone = ease2(band(p, 0.2 + n * 0.045, 0.4 + n * 0.045)), k = up * (1 - gone);
-      if (!i) risen = up;
+      if (!i) { risen = up; pose(stand, 0, up); }
       g.visible = k > 0.001;
       if (!g.visible) return;
       if (intro.on && since > from + 0.3 && !intro.out[n]) { intro.out[n] = true; splash(a.x, a.z, 0.3); }
-      g.scale.setScalar(size);
-      g.position.set(a.x, mix(FLOOR_Y - 1.1 * size, a.y + breath(i), k), a.z);
-      g.rotation.set((1 - k) * -0.7 + pointer.y * 0.1 + drag.y * 0.5, a.yaw + (1 - k) * 0.7 + pointer.x * 0.16 + drag.x * 0.5, 0);
+      pose(g, i, k);
     });
 
     const home = waiting ? 0 : ease2(band(since, 1.05, 3.3)), a = slot(1), again = ease2(band(p, 0.26, 0.42)), fall = band(p, 0.44, 0.5), under = band(p, 0.5, 0.58);
@@ -270,7 +275,7 @@ export function createHall({ renderer, lite, calm, blank }) {
     clear();
     tile.uTint.value.set(1, 1, 1, 0);
     Object.assign(post, { fade: 0, k: mix(0.02, 0.1, walk), bloom: 0.16, ca: 0.6, vig: 1 });
-    winter?.update(p, t, dt, { risen, lens: post.k });
+    winter?.update(p, t, dt, { risen, stand, lens: post.k });
     if (p < 0.585) updateEnv(low.set(0, narrow ? 0.4 : -0.3, -2));
   }
 
@@ -292,6 +297,7 @@ export function createHall({ renderer, lite, calm, blank }) {
   }
   return {
     scene, camera, guests, letters: word, post, pulse, sea, tile, envMap: envRT.texture, PICTURE, load, ignite, spin, touch, splash, updateKv, updateEnv, resize,
+    get winter() { return winter; },
     set winter(it) { winter = it; },
     get narrow() { return narrow; },
     get igniting() { return intro.on; },
