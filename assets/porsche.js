@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { asset, loadBytes, loadModel, V3 } from "./kit.js?v=28";
 
 export const LENGTH = 4.57;
 export const LENS = V3(0.71, 0.604, 1.76);

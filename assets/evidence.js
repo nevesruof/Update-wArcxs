@@ -1,5 +1,5 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, crossing, cue, ease, lightCard, mirrorFloor, mix, mono, sharedModel, tall, view as frame, walnut } from "./kit.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, crossing, cue, ease, follow, lightCard, mirrorFloor, mix, mono, sharedModel, tall, tune, view as frame, walnut } from "./kit.js?v=28";
 
 const SCALE = 1.8707, REACH = 0.888, HUB = 0.316, TOP = 0.0606, BORE = 0.092, CAP = 0.1036, LIFT = 0.095;
 const PIVOT = V3(1.0957, 0, -0.266), ARM = 0.7964, REST = 0.612;
@@ -203,7 +203,7 @@ export function createEvidence({ renderer, lite, calm, prepare, dive }) {
     path = new Path(keys);
   }
 
-  const S = { track: -1, since: -99, clock: 0, p: 0, angle: 0, vel: 0, spin: 0, facing: 0, head: headAt(RINGS[0]) };
+  const S = { track: -1, slot: -1, since: -99, clock: 0, p: 0, angle: 0, vel: 0, spin: 0, facing: 0, head: headAt(RINGS[0]) };
   const hand = { on: false, x: 0, x0: 0, moved: false, since: 0, v: 0, hold: 0, done: false };
   const cell = () => { const r = RINGS[Math.max(0, S.track)], d = r * (narrow ? 1.88 : 1.75); return (r * STEP * frame.h) / (2 * d * Math.tan(((narrow ? 44 : 38) * Math.PI) / 360)); };
   const last = (i) => Math.max(0, rows[i].length - 1);
@@ -259,7 +259,7 @@ export function createEvidence({ renderer, lite, calm, prepare, dive }) {
 
     const track = q < MARKS[0] || q >= MARKS[3] || !ready ? -1 : q < MARKS[1] ? 0 : q < MARKS[2] ? 1 : 2;
     if (track !== S.track) {
-      if (track >= 0) { rings[track].at = rings[track].want = last(track); S.spin = calm ? 0 : Math.PI * 2; cue("seek", { rate: 1 - track * 0.09 }); setTimeout(() => S.track === track && cue("unroll", { rate: 1 + track * 0.08 }), 240); }
+      if (track >= 0) { rings[track].at = rings[track].want = last(track); S.spin = calm ? 0 : Math.PI * 2; cue("seek"); }
       if (S.track >= 0) Object.assign(hand, { on: false, hold: 0 });
       S.track = track; S.since = t;
     }
@@ -273,13 +273,13 @@ export function createEvidence({ renderer, lite, calm, prepare, dive }) {
     if (track >= 0) {
       const ring = rings[track];
       if (ring.want !== null && ring.want !== undefined && !hand.on) {
-        const was = Math.round(ring.at);
         ring.at += (ring.want - ring.at) * (calm ? 1 : Math.min(1, dt * 7));
-        if (was !== Math.round(ring.at) && ring.up > 0.8) cue("seek", { rate: 1.5, gain: 0.4 });
       }
       const still = hand.on && !hand.moved && track === 1, slot = Math.round(ring.at), row = rows[1][slot];
+      if (slot !== S.slot && ring.up > 0.8) cue("tick", { rate: tune(slot), gain: 0.6 });
+      S.slot = slot;
       hand.hold = still && row && !row.gone && t - hand.since > 0.28 && !hand.done ? hand.hold + dt / 1.05 : Math.max(0, hand.hold - dt * 3);
-      if (still && hand.hold > 0) wipe.uSlot.value = slot;
+      if (still && hand.hold > 0) { wipe.uSlot.value = slot; follow("glide", 0.7, 0.75 + 1.1 * hand.hold); }
       if (hand.hold >= 1) { hand.done = true; hand.hold = 0; wipe.uSlot.value = -1; window.takeTrail?.erase(slot); cue("erase"); }
       wipe.uGone.value = Math.min(1, hand.hold);
       if (!hand.hold) wipe.uSlot.value = -1;
@@ -287,7 +287,9 @@ export function createEvidence({ renderer, lite, calm, prepare, dive }) {
     wipe.uTime.value = t % 60;
     const face = Math.PI / 2 - S.head;
     rings.forEach((ring, i) => {
+      const down = ring.up === 0;
       ring.up = calm ? +(i === track) : clamp(ring.up + (i === track && t - S.since > 0.2 ? dt / 1.15 : -dt / 0.5));
+      if (down && ring.up > 0) cue("unroll");
       ring.mesh.visible = ring.up > 0.001;
       if (i === track || ring.mesh.visible) ring.mesh.rotation.y = face - STEP * (ring.at + 0.5) + (i === track ? S.spin : 0);
       ring.u.uUp.value = ring.up; ring.u.uFace.value = face - ring.mesh.rotation.y;

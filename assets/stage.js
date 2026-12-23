@@ -1,7 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { EffectComposer, Pass, FullScreenQuad, ShaderPass, UnrealBloomPass, OutputPass } from "./vendor/three-r170.js?v=27";
-import { band, canvasTexture, clamp, FONT, lift, mono, share, spend, tall, text, useRenderer, V3, view } from "./kit.js?v=27";
-import { createHall } from "./hall.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { band, canvasTexture, clamp, follow, FONT, lift, mono, share, spend, tall, text, useRenderer, V3, view } from "./kit.js?v=28";
+import { createHall } from "./hall.js?v=28";
 
 const html = document.documentElement;
 const canvas = document.getElementById("stage");
@@ -80,17 +79,21 @@ const sleeve = (title, artist) => canvasTexture(1024, 1024, (g) => {
   g.fillText(String(artist || "").slice(0, 48), 62, 940);
 });
 
-class Director extends Pass {
+class Director extends THREE.Pass {
   constructor() {
     super();
-    const options = { type: THREE.HalfFloatType, samples: lite ? (coarse ? 2 : 0) : 4 };
-    this.a = new THREE.WebGLRenderTarget(1, 1, options);
-    this.b = new THREE.WebGLRenderTarget(1, 1, options);
+    this.a = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lite ? (coarse ? 2 : 0) : 4 });
+    this.b = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.copy = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tA: { value: this.a.texture } }, depthTest: false, depthWrite: false,
+      vertexShader: "void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader: "uniform sampler2D tA; void main(){ gl_FragColor = texelFetch(tA, ivec2(gl_FragCoord.xy), 0); }",
+    }));
     this.shot = { a: null, b: null, mode: 0, k: 0 };
     this.uniforms = {
       tA: { value: this.a.texture }, tB: { value: this.b.texture }, tStill: { value: blank }, uWipe: { value: 1 }, uUp: { value: 1 }, uMode: { value: 0 }, uK: { value: 0 }, uAspect: { value: 1 }, uAt: { value: 0.5 }, uHole: { value: V3(0.5, 0.5, 0) },
     };
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+    this.quad = new THREE.FullScreenQuad(new THREE.ShaderMaterial({
       uniforms: this.uniforms, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 vAt; void main(){ vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
       fragmentShader: `
@@ -100,7 +103,6 @@ class Director extends Pass {
           vec2 vUv = vAt; vUv.y += old ? -uUp*uWipe*0.35 : uUp*(1.0 - uWipe)*0.35;
           vec3 col;
           if (uMode == 0) col = texture2D(tA, vUv).rgb;
-          else if (uMode == 1) col = texture2D(tB, vUv).rgb;
           else if (uMode == 2) col = mix(texture2D(tA, vUv).rgb, texture2D(tB, vUv).rgb, uK);
           else if (uMode == 3) {
             float d = abs(vUv.x - uAt)*uAspect, half_ = uK*uK*uAspect*1.02 + 0.0012;
@@ -139,33 +141,39 @@ class Director extends Pass {
     r.setRenderTarget(null);
     this.uniforms.tStill.value = this.still.texture;
   }
+  draw(r, { scene, camera }) {
+    scene.updateMatrixWorld();
+    scene.userData.floor?.userData.reflect(r, scene, camera);
+    r.setRenderTarget(this.a);
+    r.render(scene, camera);
+  }
+  // el antialias pesa mucho en memoria, por eso las dos salas usan el mismo y de la que entra guardo una copia
   render(r, write) {
     const { a, b, mode, k } = this.shot;
-    for (const [shot, target] of [[a, this.a], [b, this.b]]) {
-      if (!shot) continue;
-      const { scene, camera } = shot;
-      scene.updateMatrixWorld();
-      scene.userData.floor?.userData.reflect(r, scene, camera);
-      r.setRenderTarget(target);
-      r.render(scene, camera);
-    }
-    this.uniforms.uMode.value = a && b ? mode : b ? 1 : 0;
+    if (b) this.draw(r, b);
+    if (a && b) { r.setRenderTarget(this.b); this.copy.render(r); }
+    if (a) this.draw(r, a);
+    this.uniforms.uMode.value = a && b ? mode : 0;
     this.uniforms.uK.value = k;
     r.setRenderTarget(this.renderToScreen ? null : write);
     this.quad.render(r);
   }
 }
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
+const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
 const director = new Director();
 composer.addPass(director);
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 1.0);
+const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.5, 1.0);
 for (const target of [bloom.renderTargetBright, ...bloom.renderTargetsHorizontal, ...bloom.renderTargetsVertical]) target.depthBuffer = false;
 composer.addPass(bloom);
-const lens = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uAspect: { value: 1 }, uK: { value: 0.22 }, uCA: { value: 1 }, uTime: { value: 0 }, uVig: { value: 1 }, uGrain: { value: 0.03 }, uFade: { value: 0 }, uPulse: { value: new THREE.Vector4(0.5, 0.5, 0, 0) } },
-  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+const lens = new THREE.ShaderPass(new THREE.RawShaderMaterial({
+  glslVersion: THREE.GLSL3,
+  uniforms: { toneMappingExposure: { value: 1 }, tDiffuse: { value: null }, uAspect: { value: 1 }, uK: { value: 0.22 }, uCA: { value: 1 }, uTime: { value: 0 }, uVig: { value: 1 }, uGrain: { value: 0.03 }, uFade: { value: 0 }, uPulse: { value: new THREE.Vector4(0.5, 0.5, 0, 0) } },
+  vertexShader: "in vec3 position; in vec2 uv; out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uAspect, uK, uCA, uTime, uVig, uGrain, uFade; uniform vec4 uPulse; varying vec2 vUv;
+    precision highp float; precision highp int;
+    uniform sampler2D tDiffuse; uniform float uAspect, uK, uCA, uTime, uVig, uGrain, uFade; uniform vec4 uPulse; in vec2 vUv; out vec4 ink;
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
     vec2 pulse(vec2 uv, float k){
       vec2 q = (uv - uPulse.xy)*vec2(uAspect, 1.0);
       float r = length(q) + 0.0001, x = (r - uPulse.z)/0.36;
@@ -186,19 +194,15 @@ const lens = new ShaderPass({
       vec3 col;
       vec2 a = vUv, b = vUv, c = vUv;
       if (uPulse.w > 0.0005) { a = pulse(vUv, 1.07); b = pulse(vUv, 1.0); c = pulse(vUv, 0.93); }
-      col.r = texture2D(tDiffuse, barrel(a, uK*(1.0+ca*8.0))).r;
-      col.g = texture2D(tDiffuse, barrel(b, uK)).g;
-      col.b = texture2D(tDiffuse, barrel(c, uK*(1.0-ca*8.0))).b;
+      col.r = texture(tDiffuse, barrel(a, uK*(1.0+ca*8.0))).r;
+      col.g = texture(tDiffuse, barrel(b, uK)).g;
+      col.b = texture(tDiffuse, barrel(c, uK*(1.0-ca*8.0))).b;
       col *= mix(1.0, smoothstep(1.25, 0.2, length(d*vec2(uAspect*0.9,1.0))*1.35), uVig);
       col += (hash(uvec2(gl_FragCoord.xy), uint(uTime*24.0)) - 0.5)*uGrain*(0.4 + col);
-      col *= 1.0 - uFade;
-      gl_FragColor = vec4(col, 1.0);
+      ink = sRGBTransferOETF(vec4(ACESFilmicToneMapping(col*(1.0 - uFade)), 1.0));
     }`,
-});
+}));
 composer.addPass(lens);
-const output = new OutputPass();
-output.material.defines = { SRGB_TRANSFER: "", ACES_FILMIC_TONE_MAPPING: "" };
-composer.addPass(output);
 
 const nextFrame = () => new Promise(requestAnimationFrame);
 const quiet = async () => { while (hall.igniting && at().name === "kv") await nextFrame(); };
@@ -246,7 +250,7 @@ async function prepare(things, camera, scene) {
     meshes.push(o);
     for (const m of [].concat(o.material)) {
       if (!kinds.has(m)) kinds.set(m, o);
-      if (o.castShadow) cast.set([m.side, m.alphaTest > 0, Boolean(o.isInstancedMesh)].join(), o);
+      if (o.castShadow) cast.set([m.side, m.alphaTest > 0, Boolean(m.map), Boolean(m.alphaMap), Boolean(o.isInstancedMesh)].join(), o);
       for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map((u) => u.value)]) if (v?.isTexture && !v.isRenderTargetTexture && v.version && v.image) textures.add(v);
     }
   });
@@ -264,7 +268,9 @@ async function prepare(things, camera, scene) {
     groups.at(-1).bytes += bulk(mesh) + 2.5e5;
   }
   await inTurn(groups, ({ bytes }) => bytes, ({ list }) => rehearse(list, scene, false));
-  await inTurn([...cast.values(), ...cast.values()], () => 2e6, (mesh) => rehearse([mesh], scene, true));
+  // three solo revisa el shader de las sombras al pasar de una malla repetida a una normal, asi que las alterno
+  const many = [...cast.values()].find((o) => o.isInstancedMesh);
+  await inTurn([...cast.values()].flatMap((o) => (many ? [many, o] : [o, o])), () => 2e6, (mesh) => rehearse([mesh], scene, true));
 }
 const shared = { renderer, coarse, software, lite, calm, blank, prepare, markGeometry: null, seam: { x: 0, y: 0, h: 0.25 } };
 shared.dive = { eye: new THREE.Matrix4(), fov: 34, start: (narrow) => ({ pos: V3(0.24, narrow ? 1.62 : 1.5, 0.1), look: V3(0.24, 0, 0.1), up: V3(0, 0, -1), fov: narrow ? 44 : 38 }) };
@@ -275,14 +281,14 @@ const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 const lists = { skell: [], playing: [], listening: [] };
 const loadFonts = (...fonts) => Promise.all(fonts.map((font) => document.fonts.load(font))).catch(() => {});
 const makers = {
-  skell: () => import("./skell.js?v=27").then((m) => m.createSkell(shared)),
-  music: () => import("./music.js?v=27").then((m) => m.createMusic(shared)),
-  games: () => import("./games.js?v=27").then((m) => m.createGames(shared)),
-  objects: () => import("./objects.js?v=27").then((m) => m.createObjects(shared)),
-  evidence: () => import("./evidence.js?v=27").then((m) => m.createEvidence(shared)),
-  garage: () => import("./garage.js?v=27").then((m) => m.createGarage(shared)),
-  desk: () => Promise.all([import("./desk.js?v=27"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
-  last: () => import("./last.js?v=27").then((m) => m.createLast(shared)),
+  skell: () => import("./skell.js?v=28").then((m) => m.createSkell(shared)),
+  music: () => import("./music.js?v=28").then((m) => m.createMusic(shared)),
+  games: () => import("./games.js?v=28").then((m) => m.createGames(shared)),
+  objects: () => import("./objects.js?v=28").then((m) => m.createObjects(shared)),
+  evidence: () => import("./evidence.js?v=28").then((m) => m.createEvidence(shared)),
+  garage: () => import("./garage.js?v=28").then((m) => m.createGarage(shared)),
+  desk: () => Promise.all([import("./desk.js?v=28"), loadFonts(`400 200px ${FONT.wide}`, '500 30px "Geist Mono"')]).then(([m]) => m.createDesk(shared)),
+  last: () => import("./last.js?v=28").then((m) => m.createLast(shared)),
 };
 const roomOf = (name) => ({ kv: "hall", shelf: "objects", listening: "music", links: "desk", end: "desk" })[name] || name;
 const jobs = new Map();
@@ -293,21 +299,20 @@ function room(name) {
     made.resize(view.w, view.h, DPR);
     feed(name);
     await share();
+    const views = made.views ? made.views() : [made];
+    views.forEach(({ scene }) => { scene.matrixWorldAutoUpdate = false; });
+    await Promise.all(views.map(({ scene, camera }) => prepare(scene, camera, scene)));
     made.drawn = true;
-    for (const { scene, camera } of made.views ? made.views() : [made]) {
-      scene.matrixWorldAutoUpdate = false;
-      prepare(scene, camera, scene);
-    }
     return made;
   }).catch((error) => { jobs.delete(name); console.warn(name, error); }));
   return jobs.get(name);
 }
 const extras = { rows: null, desk: null, live: false };
-function feed(name) {
+function feed(name, kind) {
   const it = rooms[name];
   if (!it) return;
   if (name === "skell" && lists.skell.length) it.setCaptures(lists.skell);
-  if (name === "games") { if (lists.skell.length) it.setLast(lists.skell[0]); if (lists.playing.length) it.setGames(lists.playing); }
+  if (name === "games") { if (kind !== "playing" && lists.skell.length) it.setLast(lists.skell[0]); if (kind !== "skell" && lists.playing.length) it.setGames(lists.playing); }
   if (name === "desk") { if (extras.rows) it.setRows(extras.rows); if (extras.desk) it.setDesk(extras.desk); it.setCover(lists.listening.at(-1)?.texture || null); }
   if (name === "music") { if (lists.listening.length) it.setCovers(lists.listening, release); it.setLive(extras.live); }
 }
@@ -337,16 +342,19 @@ function pose([name, seg, p], t, dt) {
   else it.update(seg, p, t, dt, pointer);
   return it;
 }
-let segment = "";
+let segment = "", gate = 0;
 function show(flow, t, dt) {
   const shot = (plan[flow.name] || plan.kv)(flow.p);
   const k = shot.b ? shot.k : 0;
   const next = k > 0 && here(shot.b[0]), a = !next || k < 1 ? pose(shot.a, t, dt) : null;
   const b = next ? pose(shot.b, t, dt) : null;
+  if (!a && !b) return;
   director.shot = { a: a && viewOf(a), b: b && viewOf(b), mode: shot.mode || 0, k };
+  if (shot.mode > FADE && k !== gate && Math.abs(k - gate) < 0.3) follow("glide", (0.7 * Math.abs(k - gate)) / Math.max(dt, 0.008), 0.75 + 0.75 * k);
+  gate = k;
   if (shot.mode === SLIT || shot.mode === LINE) director.uniforms.uAt.value = a?.doorAt ? a.doorAt() : 0.5;
   if (shot.mode === IRIS && a) a.holeAt(director.uniforms.uHole.value);
-  const pa = a ? a.post : b ? b.post : hall.post, pb = b ? b.post : pa;
+  const pa = a ? a.post : b.post, pb = b ? b.post : pa;
   const blend = (key) => pa[key] + (pb[key] - pa[key]) * (a ? k : 1);
   bloom.strength = blend("bloom");
   bloom.enabled = bloom.strength > 0.005;
@@ -354,12 +362,13 @@ function show(flow, t, dt) {
   lens.uniforms.uCA.value = blend("ca");
   lens.uniforms.uVig.value = blend("vig");
   lens.uniforms.uGrain.value = blend("grain");
-  lens.uniforms.uFade.value = a || b ? blend("fade") : 1;
+  lens.uniforms.uFade.value = blend("fade");
   lens.uniforms.uTime.value = t % 100;
   lens.uniforms.uPulse.value.set(hall.pulse.x, hall.pulse.y, hall.pulse.r, a === hall && flow.name === "kv" ? hall.pulse.a : 0);
 }
 function arrive(name) {
   if (segment === "kv") hall.winter?.leave(); else if (segment) rooms[roomOf(segment)]?.leave?.();
+  if (segment) window.takeSound?.leave();
   segment = html.dataset.room = name;
   if (name !== "links") html.classList.remove("links-ready");
   if (S.ignited) quiet().then(() => [roomOf(name), ...(ahead[name] || [])].forEach(room));
@@ -446,7 +455,8 @@ async function fill(kind, items) {
   const before = lists[kind];
   lists[kind] = list;
   if (kind === "listening") { if (rooms.music) rooms.music.setCovers(list, release); else release(before); rooms.desk?.setCover(list.at(-1)?.texture || null); return; }
-  feed("skell"); feed("games");
+  if (kind === "skell") feed("skell");
+  feed("games", kind);
   release(before);
 }
 
@@ -513,7 +523,7 @@ async function boot() {
   hall.drawn = true;
   hall.scene.matrixWorldAutoUpdate = false;
   const passes = new THREE.Group();
-  for (const material of [director.quad.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, lens.material, output.material]) passes.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+  for (const material of [director.quad.material, director.copy.material, bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, bloom.blendMaterial, lens.material]) passes.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
   await Promise.all([prepare(hall.scene, hall.camera, hall.scene), prepare(passes, eye, new THREE.Scene())]);
   hall.updateEnv(new THREE.Vector3(0, -0.3, -2), true);
   addEventListener("resize", resize);
@@ -521,8 +531,8 @@ async function boot() {
   (window.stageQueue || []).forEach(([m, ...args]) => api[m](...args));
   started = true;
   html.classList.add("stage-on");
-  if (window.takeSeason) import("./winter.js?v=27").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
-  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=27");
+  if (window.takeSeason) import("./winter.js?v=28").then((m) => m.createWinter(shared)).then(async (it) => { await prepare(it.parts, hall.camera, hall.scene); hall.winter = it; }).catch((error) => console.warn("winter", error));
+  const { fetchPorsche, loadPorsche } = await import("./porsche.js?v=28");
   fetchPorsche();
   await quiet();
   await room("skell");

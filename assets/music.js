@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { V3, aim, band, clamp, crossing, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=27";
-import { FLOOR_Y } from "./hall.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { V3, aim, band, clamp, crossing, cue, ease, ease2, mix, NOISE, shape } from "./kit.js?v=28";
+import { FLOOR_Y } from "./hall.js?v=28";
 
 // index.html repite esta cuenta para el alto de la seccion, si cambio uno cambio el otro
 const COMING = 0.6, LEAVING = 0.5, FALL = 0.7;
@@ -137,6 +137,6 @@ export function createMusic({ hall, blank, calm }) {
     scene, camera, post, update, setCovers,
     setLive(on) { live = on; },
     resize(w, h) { narrow = w / h < 0.9; },
-    get cover() { return list.at(-1)?.texture || null; }, ready: true,
+    ready: true,
   };
 }

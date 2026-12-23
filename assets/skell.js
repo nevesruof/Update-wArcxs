@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Path, V3, aim, band, canvasTexture, clamp, crossing, cue, ease, ease2, mix, note, scatter, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=27";
-import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=27";
-import { FLOOR_Y, FRAME, R } from "./hall.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { Path, V3, aim, band, canvasTexture, clamp, crossing, cue, ease, ease2, mix, note, scatter, screenMaterial, shape, view as frame, wallPicture } from "./kit.js?v=28";
+import { createBlocks, emblemOn, loadEmblem, MIDDLE, SUN } from "./blocks.js?v=28";
+import { FLOOR_Y, FRAME, R } from "./hall.js?v=28";
 
 const WORLDS = [{ ink: [0.95, 0.93, 1.0], word: 0.62 }, { ink: [1.0, 0.93, 0.78], word: 0.66 }];
 const ACT = [[-1, -0.24], [0.34, 0.52], [0.79, 0.925]], HIT = ACT[2][0] + 0.004;
@@ -27,7 +27,7 @@ function drawName(g, c, wide) {
 export function createSkell({ renderer, calm, hall, blank, lite }) {
   const { scene, camera, tile, sea, PICTURE } = hall;
   const post = { bloom: 0.16, k: 0.06, ca: 0.4, vig: 0.85, grain: 0.03, fade: 0 };
-  const names = { wide: canvasTexture(1536, 440, (g, c) => drawName(g, c, true), THREE.NoColorSpace), tall: canvasTexture(1024, 690, (g, c) => drawName(g, c, false), THREE.NoColorSpace) };
+  const names = { wide: canvasTexture(1536, 440, (g, c) => drawName(g, c, true), THREE.NoColorSpace, THREE.RedFormat), tall: canvasTexture(1024, 690, (g, c) => drawName(g, c, false), THREE.NoColorSpace, THREE.RedFormat) };
   let ready = false;
   const load = async (file, space) => (await wallPicture(file, space)) || blank;
   const pictures = WORLDS.map(() => ({ map: blank, deep: blank }));
@@ -119,14 +119,14 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     if (!captures[i] || window.takeScroll?.name !== "skell") return;
     const u = photo.material.uniforms, t = captures[i].texture;
     u.tMap.value = t || blank; u.uTexAspect.value.setScalar(shape(t));
-    if (focus.to !== 1) { Object.assign(focus, { from: focus.b, to: 1, at: performance.now() }); cue("open"); }
+    if (focus.to !== 1) { Object.assign(focus, { from: focus.b, to: 1, at: performance.now() }); cue("rise"); }
     focus.i = i; focus.y = window.takeScroll.y;
     paint();
   }
   function close() {
     if (!focus.to) return;
     Object.assign(focus, { from: focus.b, to: 0, at: performance.now() });
-    cue("close"); paint();
+    cue("sink"); paint();
   }
   const step = (d) => focus.i >= 0 && open((focus.i + d + captures.length) % captures.length);
   panel?.querySelector("[data-prev]").addEventListener("click", () => step(-1));
@@ -187,7 +187,7 @@ export function createSkell({ renderer, calm, hall, blank, lite }) {
     step_.move(p + 1);
     if (step_.up(1 + HIT)) cue("strike");
     const turned = wave.move(turns[0] + turns[1] + last);
-    if (turned < 0.2) scatter(turned * 26);
+    if (turned < 0.2) scatter(turned * 26, 0.8 + 0.5 * (last || k));
 
     focus.b = mix(focus.from, focus.to, ease2(clamp((performance.now() - focus.at) / (calm ? 1 : 700))));
     photo.visible = focus.b > 0.002;

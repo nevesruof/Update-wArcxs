@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { aim, asset, bakeEnv, band, canvasTexture, clamp, crossing, cue, ease, ease2, lightCard, loadBytes, mirrorFloor, mix, tall, V3, view } from "./kit.js?v=27";
-import { markField } from "./lock.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { aim, asset, bakeEnv, band, canvasTexture, clamp, crossing, cue, ease, ease2, lightCard, loadBytes, mirrorFloor, mix, tall, V3, view } from "./kit.js?v=28";
+import { markField } from "./lock.js?v=28";
 
 const RATE = 60, HAND = 0.8, HIT = 0.781, END = 4.2, REST = { x: -0.348, z: 0.035 };
 const CENTER = V3(0.0393, 0.011, 0.0142), SUN = V3(-0.5, 0.8, -0.24).normalize();
@@ -29,7 +29,7 @@ export function createLast({ renderer, lite, calm, markGeometry, seam }) {
   const words = canvasTexture(Math.round(size[0] * k), Math.round(size[1] * k), (g) => {
     g.scale(k, k); g.fillStyle = "#fff"; g.font = tall(px, 800);
     LINES.forEach((line, i) => g.fillText(line, PAD, PAD + up + i * STEP));
-  }, THREE.NoColorSpace);
+  }, THREE.NoColorSpace, THREE.RedFormat);
   const row = second.width * S + GAP + 2, wide = Math.max(row, first.width * S), left = REST.x - 1 - GAP - second.width * S, deep = (up + STEP) * S;
   const middle = V3(left + wide / 2, 0, REST.z + CAP / 2 - deep / 2);
 
@@ -79,7 +79,7 @@ export function createLast({ renderer, lite, calm, markGeometry, seam }) {
   scene.add(floor);
 
   let track = null, clock = calm ? END : -HAND, narrow = false, said = false;
-  loadBytes(asset("fall.bin?v=27")).then((bytes) => { track = new Int16Array(bytes); }).catch((error) => console.warn("fall", error));
+  loadBytes(asset("fall.bin?v=28")).then((bytes) => { track = new Int16Array(bytes); }).catch((error) => console.warn("fall", error));
   const a = new THREE.Quaternion(), b = new THREE.Quaternion(), idle = new THREE.Quaternion(), euler = new THREE.Euler(), core = V3(), offset = V3();
   function place(t, pointer) {
     const last = track.length / 7 - 1, f = clamp((clock + HAND) * RATE, 0, last), i = Math.min(last - 1, Math.floor(f)) * 7, w = f - i / 7, at = (n) => mix(track[i + n], track[i + 7 + n], w) / 8000;

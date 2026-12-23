@@ -1,6 +1,6 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, cue, ease, ease2, fit, lightCard, loadModel, mix, modelUrl, note, sharedModel, NOISE, rbox, tall, view as frame, wordTexture } from "./kit.js?v=27";
-import { copyPorsche, loadPorsche, LENGTH, LENS, PROFILE } from "./porsche.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { Path, V3, aim, band, bakeEnv, canvasTexture, clamp, cue, decay, ease, ease2, fit, lightCard, loadModel, mix, modelUrl, note, sharedModel, NOISE, rbox, tall, view as frame, weld, wordTexture } from "./kit.js?v=28";
+import { copyPorsche, loadPorsche, LENGTH, LENS, PROFILE } from "./porsche.js?v=28";
 
 const STEP = 13, SPAN = 0.94 / 5, WALL = 16, SUN = 7.6, SKY = 0.85;
 const LAMPS = new Set(["Object_72", "Object_147", "Object_150"]);
@@ -267,13 +267,14 @@ export function createObjects({ renderer, lite, calm, prepare, dive }) {
     ride.rotation.z = now.turn.at;
     lean.quaternion.setFromAxisAngle(length_, roll).multiply(tilt.setFromAxisAngle(width_, pitch));
   }
-  function miniature(source) {
+  async function miniature(source) {
     const g = new THREE.Group(), car = copyPorsche(source);
     car.traverse((o) => {
       if (!o.isMesh) return;
       if (LAMPS.has(o.name)) lampOf(beams.mini, o, o.name === "Object_72" ? 0.35 : 7, [0.92, 0.96, 1]);
       else if (/Light_Rear_0/.test(o.material.name)) lampOf(beams.mini, o, 1.9, [1, 0.006, 0.002]);
     });
+    await weld(car);
     car.scale.setScalar(MINI);
     g.add(car);
     return g;
@@ -296,6 +297,7 @@ export function createObjects({ renderer, lite, calm, prepare, dive }) {
     spot.aspect = word.aspect;
     spot.sign = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b0a09, alphaMap: word.texture, transparent: true, depthWrite: false }));
     spot.sign.position.set(x, 3, 0.012);
+    spot.sign.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <alphamap_fragment>", "diffuseColor.a *= texture2D(alphaMap, vAlphaMapUv).r;"); };
     scene.add(spot.sign);
   });
   const ready = (i) => {
@@ -362,7 +364,7 @@ export function createObjects({ renderer, lite, calm, prepare, dive }) {
       glow(beams.mini, on);
       spill.uSpill.value = 3.4 * on;
       act.face = calm ? 0 : ease(band(t, 0, 0.75)) * (1 - ease(band(t, 2.1, 3.2)));
-      if (once(act, 0.34)) cue("blink", { rate: 1.335 });
+      if (once(act, 0.34)) cue("blink", { rate: 1.189 });
     },
   ];
   // regreso a su sitio lo que sale de vista, si no se quedaba encendido o a medio camino
@@ -474,7 +476,7 @@ export function createObjects({ renderer, lite, calm, prepare, dive }) {
       if (focus >= 0) acts[focus].on = false;
       focus = at; turn.x = turn.v = 0; moved = true;
     }
-    turn.x += turn.v; turn.v *= Math.pow(0.93, dt * 60);
+    turn.x += turn.v * dt * 60; turn.v *= decay(0.93, dt);
     if (Math.abs(turn.v) < 1e-4) turn.v = 0;
     shine = 1 - ease(band(q, 0.89, 0.935));
     const act = acts[at], settle = at === 4 ? 1 - ease(band(own, 0.45, 0.8)) : 1;
@@ -539,5 +541,5 @@ export function createObjects({ renderer, lite, calm, prepare, dive }) {
     plot(); lay();
   }
   ready(0);
-  return { scene, camera, post, update, resize, spin, click, leave, hover: find, get ready() { return Boolean(spots[0].stand.children.length); }, loadAll: () => Promise.all(spots.map((_, i) => ready(i))) };
+  return { scene, camera, post, update, resize, spin, click, leave, hover: find, get ready() { return Boolean(spots[0].stand.children.length); } };
 }

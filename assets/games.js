@@ -1,7 +1,7 @@
-import * as THREE from "./vendor/three-r170.js?v=27";
-import { COVER, Path, V3, aim, band, clamp, crossing, cue, ease, ease2, mirrorFloor, mix, NOISE, scatter, shape, tall, wordTexture } from "./kit.js?v=27";
-import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=27";
-import { FRAME, R } from "./hall.js?v=27";
+import * as THREE from "./vendor/three-r170.js?v=28";
+import { COVER, Path, V3, aim, band, clamp, crossing, cue, ease, ease2, mirrorFloor, mix, NOISE, scatter, shape, tall, tune, wordTexture } from "./kit.js?v=28";
+import { BLOCK, createBlocks, emblemOn } from "./blocks.js?v=28";
+import { FRAME, R } from "./hall.js?v=28";
 
 // mido la seccion con estos numeros y index.html repite la cuenta, si cambio uno cambio el otro
 const COMING = 1.7, EACH = 1.1, LEAVING = 1;
@@ -239,20 +239,23 @@ export function createGames({ renderer, hall, lite, calm, blank }) {
   }
   const out = (p) => band(p, start + span, 1);
 
-  const at = V3(), flight = crossing();
+  const at = V3(), flight = crossing(), walk = crossing(), closing = crossing();
   function update(seg, p, t, dt, pointer) {
     if (!path) return;
     const q = Math.max(0, p), n = screens.length, gone = out(q), k = calm ? Number(q > start * 0.3) : band(q, start * 0.05, start * 0.98);
     aim(camera, path.at(q), pointer, 0.32 * band(q, start * 0.5, start) * (1 - band(gone, 0, 0.28)));
     const flown = flight.move(k);
-    if (flown < 0.2) scatter(flown * 22);
-    if (flight.up(0.9)) cue("lamp", { rate: 1.06, gain: 0.8 });
     const turn = ease2(band(gone, 0.014, 0.3));
+    walk.move(q); closing.move(turn);
+    if (flown < 0.2) scatter(flown * 22, 0.7 + 0.8 * k);
+    if (flight.up(0.9)) cue("on");
+    if (closing.up(0.92)) cue("on", { rate: 0.75, pan: 0.3 });
     lane.uGlow.value.forEach((g, i) => { const s = screens[i]; g.set(s ? s.group.position.z : 0, 0, 0, 0); });
     screens.forEach((s, i) => {
       const mid = start + (span * (i + 0.5)) / n, near = 1 - clamp((Math.abs(q - mid) - (span / n) * 0.45) / (span / n) * 0.8);
       const wake = i ? ease(band(q, mid - (span / n) * 1.5, mid - (span / n) * 0.7)) : 1, full = i ? wake : band(k, 0.9, 1);
       const shutting = i === n - 1 ? turn : 0;
+      if (i && walk.up(mid - (span / n) * 1.1)) cue("on", { rate: tune(i % 5 > 2 ? i % 5 - 5 : i % 5), pan: sideOf(i) * 0.4, gain: 0.8 });
       if (lane.uGlow.value[i]) lane.uGlow.value[i].y = (i ? wake : band(k, 0.4, 1)) * (1 - shutting) * 0.8;
       s.u.uGain.value = wake * mix(0.75, 1, near);
       s.u.uGlass.value = i ? 0.35 + 0.65 * wake : full;
